@@ -42,7 +42,7 @@ def synthetic_demand():
             for (o, d), mean in MEAN_DEMAND.items() for t in REQUEST_SLOTS}
 
 
-def solve(demand, itineraries, verbose=False):
+def solve(demand, itineraries, verbose=True, log_file=None):
     uses = build_incidence(itineraries)
     flights = [(a, b, t) for a, b in LEGS for t in T if t + TAU[a, b] <= len(T)]
     I_r = {(o, d, t): [i for i, it in enumerate(itineraries)
@@ -56,6 +56,9 @@ def solve(demand, itineraries, verbose=False):
 
     m = gp.Model("step1")
     m.Params.OutputFlag = int(verbose)
+    if log_file:
+        Path(log_file).unlink(missing_ok=True)  # Gurobi appends; keep only this run
+        m.Params.LogFile = str(log_file)
     m.Params.TimeLimit = 600
     y = m.addVars(flights, vtype=GRB.INTEGER, name="y")
     x = {(r, i): m.addVar(vtype=GRB.INTEGER, name=f"x[{r},{i}]") for r, i in pairs}
@@ -268,7 +271,7 @@ if __name__ == "__main__":
     results = {}
     for name, its in [("with_connections", itineraries),
                       ("direct_only", [i for i in itineraries if len(i) == 1])]:
-        summary, yv, load, parked = solve(demand, its)
+        summary, yv, load, parked = solve(demand, its, log_file=OUT / f"step1_{name}.log")
         results[name] = summary
         print(f"\n== {name} ==")
         for key, value in summary.items():
