@@ -1,0 +1,94 @@
+{
+  "with_connections": {
+    "status": 2,
+    "mip_gap": 9.747187682660393e-05,
+    "runtime_s": 0.18799996376037598,
+    "fuel_t": 610.8540170254963,
+    "flights": 15,
+    "load_factor": 0.7326436781609196,
+    "demand": 2899,
+    "unserved": 0.0,
+    "od_direct_connecting": {
+      "JFK-AMS": [
+        670,
+        0
+      ],
+      "AMS-JFK": [
+        675,
+        0
+      ],
+      "AMS-BOM": [
+        623,
+        0
+      ],
+      "BOM-AMS": [
+        585,
+        0
+      ],
+      "JFK-BOM": [
+        0,
+        178
+      ],
+      "BOM-JFK": [
+        58,
+        110
+      ]
+    }
+  },
+  "direct_only": {
+    "status": 2,
+    "mip_gap": 1.6990712686926378e-13,
+    "runtime_s": 0.013000011444091797,
+    "fuel_t": 870.5142544705036,
+    "flights": 18,
+    "load_factor": 0.5553639846743295,
+    "demand": 2899,
+    "unserved": 0.0,
+    "od_direct_connecting": {
+      "JFK-AMS": [
+        670,
+        0
+      ],
+      "AMS-JFK": [
+        675,
+        0
+      ],
+      "AMS-BOM": [
+        623,
+        0
+      ],
+      "BOM-AMS": [
+        585,
+        0
+      ],
+      "JFK-BOM": [
+        178,
+        0
+      ],
+      "BOM-JFK": [
+        168,
+        0
+      ]
+    }
+  },
+  "demand_by_request": {
+    "JFK-AMS@0": 221,
+    "JFK-AMS@8": 260,
+    "JFK-AMS@16": 189,
+    "AMS-JFK@0": 259,
+    "AMS-JFK@8": 203,
+    "AMS-JFK@16": 213,
+    "AMS-BOM@0": 226,
+    "AMS-BOM@8": 193,
+    "AMS-BOM@16": 204,
+    "BOM-AMS@0": 162,
+    "BOM-AMS@8": 220,
+    "BOM-AMS@16": 203,
+    "JFK-BOM@0": 56,
+    "JFK-BOM@8": 67,
+    "JFK-BOM@16": 55,
+    "BOM-JFK@0": 59,
+    "BOM-JFK@8": 51,
+    "BOM-JFK@16": 58
+  }
+}
