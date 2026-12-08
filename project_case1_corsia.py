@@ -1,7 +1,8 @@
-"""Case 1: CORSIA offsetting requirement as a system-wide annual emission cap met with SAF.
+"""Case 1: CORSIA offsetting requirement as a priced system-wide annual emission cap.
 
 The two-stage model of project_step3_daily.py with fossil jet fuel and SAF purchases per
-flight, a cost objective, and emissions <= cap share x E_tot (baseline emissions). The cap
+flight, a cost objective, and emissions <= cap share x E_tot (baseline emissions) + offsets,
+with each tonne of offsets (the slack) bought at OFFSET_PRICE. The cap
 couples the seasons, so each stage is one model over all four seasons. SAF is available at
 every airport at one price, so only its total is meaningful, not its split across flights.
 
@@ -23,13 +24,13 @@ from project_step3_demand import SEASONS
 PRICE_JET = 700.0      # $/t fossil jet fuel
 PRICE_SAF = 1200.0     # $/t SAF
 EI_SAF = 30.0          # g CO2eq/MJ
-CARBON_PRICE = 0.0     # PLACEHOLDER, $/t CO2eq on all emissions; compliance is by the cap
+OFFSET_PRICE = 15.0    # $/t CO2eq emitted above the cap
 PENALTY = ps.PI * PRICE_JET  # $ per unserved passenger, the baseline penalty valued as jet fuel
 CAPS = (1.00, 0.85)    # shares of E_tot; the last one is plotted
 
 
 def add_policy(m, burn, y, u, cap_t):
-    """Fuel purchases, tank capacity, emission cap (t CO2eq per year) and cost objective.
+    """Fuel purchases, tank capacity, offsettable cap (t CO2eq per year) and cost objective.
 
     burn, y: {(season, flight): fuel burned, aircraft}; u: {request: unserved passengers}.
     """
@@ -40,16 +41,17 @@ def add_policy(m, burn, y, u, cap_t):
         m.addConstr((1 + ps.MARGIN) * (jet[key] + saf[key]) <= ps.Q * y[key])
     emitted = quicksum(s3.WEEKS[k[0]] * (s3d.emissions_t(1) * jet[k]
                                          + s3d.emissions_t(1, EI_SAF) * saf[k]) for k in burn)
-    cap = m.addConstr(emitted <= cap_t, "cap")
+    offset = m.addVar(name="offset")  # t CO2eq per year above the cap
+    cap = m.addConstr(emitted - offset <= cap_t, "cap")
     m.setObjective(quicksum(s3.WEEKS[k[0]] * (PRICE_JET * jet[k] + PRICE_SAF * saf[k])
                             for k in burn)
-                   + CARBON_PRICE * emitted
+                   + OFFSET_PRICE * offset
                    + quicksum(s3.WEEKS[r[2]] * PENALTY * u[r] for r in u), GRB.MINIMIZE)
-    return saf, cap
+    return saf, offset
 
 
 def solve_stage1(demand, by_day, cap_t):
-    """Flights per season, leg and day under the annual cap."""
+    """Flights per season, leg and day with the annual cap."""
     m = gp.Model("case1_daily")
     m.Params.TimeLimit = len(SEASONS) * s3d.TIME_LIMIT
     m.Params.MIPGap = s3d.MIP_GAP
@@ -61,7 +63,7 @@ def solve_stage1(demand, by_day, cap_t):
         for f, v in flights.items():
             y[s, f] = v
             burn[s, f] = ps.F_B * net.DIST[f[:2]] * (ps.W_O * v + ps.W_P * load[f])
-    _, cap = add_policy(m, burn, y, u, cap_t)
+    add_policy(m, burn, y, u, cap_t)
     m.update()
     relaxed = m.relax()
     relaxed.optimize()
@@ -79,7 +81,7 @@ def solve_case(demand, itineraries, cap_t):
     bought = {}
 
     def policy(m, burn, y, u):
-        bought["saf"], _ = add_policy(m, burn, y, u, cap_t)
+        bought["saf"], bought["offset"] = add_policy(m, burn, y, u, cap_t)
         bought["model"] = m  # variable values are lost if the model is freed
 
     solver, yv, xv, uv = s3.solve(demand, itineraries, daily=fixed, mip_gap=s3d.PLACE_GAP,
@@ -90,11 +92,14 @@ def solve_case(demand, itineraries, cap_t):
     saf = sum(s3.WEEKS[k[0]] * v.X for k, v in bought["saf"].items())
     jet = fuel - saf
     emitted = s3d.emissions_t(jet) + s3d.emissions_t(saf, EI_SAF)
-    assert emitted <= cap_t * (1 + 1e-6), "cap exceeded"
-    cost = PRICE_JET * jet + PRICE_SAF * saf + CARBON_PRICE * emitted
+    offset = bought["offset"].X
+    assert emitted - offset <= cap_t * (1 + 1e-6), "cap exceeded"
+    fuel_cost = PRICE_JET * jet + PRICE_SAF * saf
+    cost = fuel_cost + OFFSET_PRICE * offset
     objective = cost + PENALTY * summary["annual"]["unserved"]
     return {"cap_t": cap_t, "emissions_t": emitted, "fuel_t": fuel, "jet_t": jet, "saf_t": saf,
-            "saf_share": saf / fuel, "cost_usd": cost, "objective": objective,
+            "saf_share": saf / fuel, "offset_t": offset, "fuel_cost_usd": fuel_cost,
+            "offset_cost_usd": OFFSET_PRICE * offset, "cost_usd": cost, "objective": objective,
             "bound": stats["bound"], "mip_gap": (objective - stats["bound"]) / objective,
             "runtime_s": stats["runtime_s"] + solver["runtime_s"],
             "cap_shadow_price_usd_per_t": stats["cap_shadow_price"], **summary}, yv, load
@@ -146,7 +151,8 @@ def main():
         r = results[name]
         print(f"cap {share:.0%}: fuel {r['fuel_t']:,.0f} t (jet {r['jet_t']:,.0f}, "
               f"SAF {r['saf_t']:,.0f} = {r['saf_share']:.2%}), emissions {r['emissions_t']:,.0f} t, "
-              f"cost ${r['cost_usd'] / 1e6:,.1f}M, flights {r['annual']['flights']:,.0f}, "
+              f"offsets {r['offset_t']:,.0f} t (${r['offset_cost_usd'] / 1e6:,.1f}M), "
+              f"total cost ${r['cost_usd'] / 1e6:,.1f}M, flights {r['annual']['flights']:,.0f}, "
               f"unserved {r['annual']['unserved']:,.0f}, gap {r['mip_gap']:.4%}, "
               f"cap price ${r['cap_shadow_price_usd_per_t']:,.1f}/t")
         print(f"  vs baseline: fuel {r['vs_baseline']['fuel_diff']:+.4%}, weekly flights moved "
@@ -156,7 +162,8 @@ def main():
     note = (f"Fuel burned: {summary['fuel_t'] / 1e6:.3f} Mt/year\n"
             f"  fossil jet {summary['jet_t'] / 1e6:.3f} Mt, SAF {summary['saf_t'] / 1e6:.3f} Mt\n"
             f"Emissions: {summary['emissions_t'] / 1e6:.3f} Mt CO2eq/year "
-            f"({CAPS[-1]:.0%} of E_tot)")
+            f"Offsets above {CAPS[-1]:.0%} of E_tot: {summary['offset_t'] / 1e6:.3f} Mt "
+            f"(${summary['offset_cost_usd'] / 1e6:,.1f}M)")
     s3.figures(demand, summary, yv, load, "case1",
                f"Case 1 ({CAPS[-1]:.0%} cap) flights flown in a year", note=note)
     s3d.plot_aircraft_timeline(yv, load, filename="case1_aircraft_timeline.png")
