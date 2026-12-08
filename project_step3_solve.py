@@ -1,0 +1,208 @@
+"""Step 3 solve: one representative week per season on the 6-airport network.
+
+Two time scales: demand per season and day (data/demand_daily.csv, project_step3_demand.py),
+flights per season and 2-hour slot. A day's demand must depart that day or is penalised as
+unserved. Each week is cyclic. The objective weights each week by the weeks in its season.
+"""
+import csv
+import json
+from importlib.util import find_spec
+from math import ceil
+from pathlib import Path
+
+import gurobipy as gp
+from gurobipy import GRB, quicksum
+
+import project_step2_network as net  # must be imported before project_step1
+import project_step1 as ps
+import project_step2_solve as step2
+from project_step3_demand import DAYS_2025, OUT as DEMAND_CSV, SEASONS
+
+SLOTS_PER_DAY = 12
+H = 7 * SLOTS_PER_DAY  # slots in a week; slot 0 is Monday 00:00 (single clock)
+WEEKS = {s: n / 7 for s, n in zip(SEASONS, DAYS_2025)}  # weight of each representative week
+FLEET = 600            # PLACEHOLDER, aircraft available in each season (loose)
+TIME_LIMIT = 1200      # seconds per run
+MIP_GAP = 0.005
+
+
+def read_demand():
+    """{(origin, destination, season, day): passengers}."""
+    with DEMAND_CSV.open(encoding="utf-8") as fh:
+        return {(r["origin"], r["destination"], r["season"], int(r["day"])): int(r["passengers"])
+                for r in csv.DictReader(fh)}
+
+
+def solve(demand, itineraries, seasons=SEASONS, time_limit=TIME_LIMIT, log_file=None):
+    demand = {r: v for r, v in demand.items() if r[2] in seasons}
+    flights = [(a, b, t) for a, b in net.LEGS for t in range(H)]
+    choices = {}  # (origin, destination, day of first departure) -> itineraries
+    for i, it in enumerate(itineraries):
+        choices.setdefault((it[0][0], it[-1][1], it[0][2] // SLOTS_PER_DAY), []).append(i)
+    pairs = [(r, i) for r in demand for i in choices[r[0], r[1], r[3]]]
+    on_flight = {(s, f): [] for s in seasons for f in flights}
+    for r, i in pairs:
+        for f in itineraries[i]:
+            on_flight[r[2], f].append((r, i))
+
+    m = gp.Model("step3")
+    if log_file:
+        Path(log_file).unlink(missing_ok=True)  # Gurobi appends; keep only this run
+        m.Params.LogFile = str(log_file)
+    m.Params.TimeLimit = time_limit
+    m.Params.MIPGap = MIP_GAP
+    y = {(s, f): m.addVar(vtype=GRB.INTEGER, name=f"y[{s},{f}]") for s, f in on_flight}
+    x = {p: m.addVar() for p in pairs}
+    u = {r: m.addVar(name=f"u[{r}]") for r in demand}
+    n = m.addVars(seasons, list(net.AIRPORTS), range(H), name="n")
+    X = {key: quicksum(x[p] for p in on_flight[key]) for key in on_flight}
+    burn = {(s, f): ps.F_B * net.DIST[f[:2]] * (ps.W_O * y[s, f] + ps.W_P * X[s, f])
+            for s, f in on_flight}
+
+    m.setObjective(quicksum(WEEKS[s] * burn[s, f] for s, f in on_flight)
+                   + quicksum(WEEKS[r[2]] * ps.PI * u[r] for r in demand), GRB.MINIMIZE)
+    for r in demand:
+        m.addConstr(quicksum(x[r, i] for i in choices[r[0], r[1], r[3]]) + u[r] == demand[r])
+    for key in on_flight:
+        m.addConstr(X[key] <= ps.S * y[key])
+        m.addConstr((1 + ps.MARGIN) * burn[key] <= ps.Q * y[key])
+
+    departing = {(k, t): [f for f in flights if f[0] == k and f[2] == t]
+                 for k in net.AIRPORTS for t in range(H)}
+    landing = {(k, t): [f for f in flights if f[1] == k and (f[2] + net.TAU[f[:2]]) % H == t]
+               for k in net.AIRPORTS for t in range(H)}
+    overnight = [f for f in flights if f[2] + net.TAU[f[:2]] > H]  # in the air at slot 0
+    for s in seasons:
+        for k in net.AIRPORTS:
+            for t in range(H):
+                dep = quicksum(y[s, f] for f in departing[k, t])
+                arr = quicksum(y[s, f] for f in landing[k, (t + 1) % H])
+                m.addConstr(n[s, k, (t + 1) % H] == n[s, k, t] - dep + arr)
+                m.addConstr(dep <= n[s, k, t])
+        m.addConstr(quicksum(n[s, k, 0] for k in net.AIRPORTS)
+                    + quicksum(y[s, f] for f in overnight) <= FLEET, f"fleet[{s}]")
+
+    # Valid inequality: rounded-up departures for the demand originating at k on one day
+    groups = {}
+    for r in demand:
+        groups.setdefault((r[2], r[0], r[3]), []).append(r)
+    for (s, k, day), group in groups.items():
+        total = sum(demand[r] for r in group)
+        if total == 0:
+            continue
+        needed = ceil(total / ps.S)
+        rho = total - ps.S * (needed - 1)  # passengers on the last, partly filled aircraft
+        slots = range(day * SLOTS_PER_DAY, (day + 1) * SLOTS_PER_DAY)
+        m.addConstr(quicksum(y[s, f] for t in slots for f in departing[k, t])
+                    + quicksum(u[r] for r in group) / rho >= needed, f"rounding[{s},{k},{day}]")
+    m.optimize()
+    if m.SolCount == 0:
+        raise RuntimeError(f"No solution, Gurobi status {m.Status}")
+
+    yv = {key: round(v.X) for key, v in y.items() if v.X > 0.5}
+    xv = {p: v.X for p, v in x.items() if v.X > 1e-6}
+    uv = {r: max(v.X, 0.0) for r, v in u.items()}  # drop solver noise below zero
+    solver = {"status": m.Status, "mip_gap": m.MIPGap, "runtime_s": m.Runtime}
+    return solver, yv, xv, uv
+
+
+def aircraft_needed(yv, season):
+    """Smallest fleet that can fly one season's weekly schedule."""
+    total = sum(c for (s, f), c in yv.items()
+                if s == season and f[2] + net.TAU[f[:2]] > H)
+    for k in net.AIRPORTS:
+        stock, low = 0, 0
+        for t in range(H):
+            for (s, (a, b, dep)), count in yv.items():
+                if s != season:
+                    continue
+                if b == k and (dep + net.TAU[a, b]) % H == t:
+                    stock += count
+                if a == k and dep == t:
+                    stock -= count
+            low = min(low, stock)
+        assert stock == 0, f"{season} {k}: arrivals and departures differ"
+        total -= low
+    return total
+
+
+def summarize(demand, itineraries, solver, yv, xv, uv):
+    """Check the solution, then report each representative week and the weighted year."""
+    seasons = sorted({r[2] for r in uv})
+    load, served = {}, dict(uv)
+    for (r, i), v in xv.items():
+        served[r] += v
+        for f in itineraries[i]:
+            load[r[2], f] = load.get((r[2], f), 0) + v
+    assert all(abs(served[r] - demand[r]) < 1e-4 for r in served), "demand not balanced"
+    assert all(v <= ps.S * yv.get(key, 0) + 1e-4 for key, v in load.items()), "seats exceeded"
+
+    weeks = {}
+    for s in seasons:
+        flown = {f: c for (season, f), c in yv.items() if season == s}
+        onboard = sum(v for (season, f), v in load.items() if season == s)
+        weeks[s] = {
+            "weight_weeks": WEEKS[s],
+            "demand": sum(v for r, v in demand.items() if r[2] == s),
+            "unserved": sum(v for r, v in uv.items() if r[2] == s),
+            "flights": sum(flown.values()),
+            "fuel_t": sum(ps.F_B * net.DIST[f[:2]] * (ps.W_O * c + ps.W_P * load.get((s, f), 0))
+                          for f, c in flown.items()),
+            "load_factor": onboard / (ps.S * sum(flown.values())),
+            "aircraft_needed": aircraft_needed(yv, s),
+        }
+        assert weeks[s]["aircraft_needed"] <= FLEET, "fleet exceeded"
+    annual = {key: sum(WEEKS[s] * weeks[s][key] for s in seasons)
+              for key in ("demand", "unserved", "flights", "fuel_t")}
+
+    od = {}  # annual passengers by origin-destination: [direct, one-stop]
+    for (r, i), v in xv.items():
+        row = od.setdefault(f"{r[0]}-{r[1]}", [0, 0])
+        row[len(itineraries[i]) - 1] += WEEKS[r[2]] * v
+    summary = {**solver, "annual": annual, "weeks": weeks, "od_direct_connecting": od}
+    return summary, load
+
+
+def figures(demand, summary, yv, load):
+    """Annual airport-pair figures, reusing the Step 2 plots."""
+    totals = [{}, {}, {}]  # demand, flights, passengers on board by (origin, destination)
+    for table, items in zip(totals, [
+            ((r[:2], r[2], v) for r, v in demand.items()),
+            ((f[:2], s, c) for (s, f), c in yv.items()),
+            ((f[:2], s, v) for (s, f), v in load.items())]):
+        for leg, s, value in items:
+            table[leg] = table.get(leg, 0) + WEEKS[s] * value
+    pairs = [(a, b) for a, b in net.LEGS if a < b]
+    rows = step2.pair_totals(pairs, totals[0], summary, totals[1], totals[2])
+    step2.plot_trip_summary(rows, "step3_trip_summary.png",
+                            "Annual passengers or seats (both directions)")
+    step2.plot_itinerary_mix(rows, "step3_itinerary_mix.png")
+    if find_spec("geopandas"):
+        step2.plot_map(rows, "step3_map.png", "Step 3 flights flown in a year")
+    else:
+        print("geopandas is not installed: step3_map.png not updated")
+
+
+def main():
+    demand = read_demand()
+    itineraries = net.build_itineraries(horizon=H, cyclic=True)
+    results = {"fleet": FLEET}
+    for name, its in [("with_connections", itineraries),
+                      ("direct_only", [i for i in itineraries if len(i) == 1])]:
+        solver, yv, xv, uv = solve(demand, its, log_file=ps.OUT / f"step3_{name}.log")
+        summary, load = summarize(demand, its, solver, yv, xv, uv)
+        results[name] = summary
+        print(f"\n== {name} ==")
+        print(f"  gap {summary['mip_gap']:.4%}, runtime {summary['runtime_s']:.0f} s")
+        for s, week in summary["weeks"].items():
+            print(f"  {s}: " + ", ".join(f"{k} {v:,.2f}" for k, v in week.items()))
+        print("  year: " + ", ".join(f"{k} {v:,.0f}" for k, v in summary["annual"].items()))
+        if name == "with_connections":
+            plot_data = (demand, summary, yv, load)
+    # save before plotting, so a figure error cannot lose the solves
+    (ps.OUT / "step3_results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+    figures(*plot_data)
+
+
+if __name__ == "__main__":
+    main()

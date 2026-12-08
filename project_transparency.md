@@ -147,3 +147,29 @@ Results (2024 ratios):
 - Step 2 with connections, 600 s: root LP 11,952.0 to 11,952.9; best bound 11,962.9 to 12,023.5; incumbent 12,079.5 to 12,082.5; gap 0.97% to 0.49%. Previous log: `project_results/step2_with_connections_no_cut.log`.
 - Step 2 direct only: same optimum 13,296.6 t; root LP 11,999.6 to 12,021.7; runtime 0.5 s to 1.7 s.
 - Correction to Claude's earlier hint: overlapping request windows do not make the inequality invalid; they can only weaken it.
+
+---
+
+## Step 3: Representative weeks for four seasons
+
+**Student's decisions:** one representative week per season; two time scales (demand per day, flights per 2-hour slot); a day's demand is cleared that day (departs that day); weekend demand 20% above a weekday; objective is the weighted sum of the representative weeks; passenger flows continuous (previously integer); unserved-demand penalty kept; total fleet cap kept; DXB-JFK set to 700,000 passengers a year. The student added the DGCA 2025 city-pair tables and four BTS 2025 reports.
+
+Written by Claude (at the student's request):
+- `project_step3_demand.py` and `data/demand_daily.csv`: directed daily demand by season for all 30 pairs.
+- `project_step3_solve.py`: Gurobi model, figures and results (`project_results/step3_*`).
+- `project_itineraries.py`: `build_itineraries` takes a horizon and a cyclic option (Steps 1 and 2 unchanged). `project_step2_solve.py`: plot functions take file names and labels.
+
+Conventions chosen by Claude, open to the student's revision:
+- Seasons are calendar quarters, because the DGCA tables are quarterly (not monthly). Weights are 2025 days per quarter / 7.
+- Cyclic week; slot 0 is Monday 00:00 on a single clock. Parked aircraft at slot 0 are free to place; `FLEET = 600` per season is a placeholder.
+- Pairs with BOM use DGCA 2025 ("NEW YORK" only, Newark left out). Other pairs use Eurostat 2024 quarters by direction, averaging two reporters.
+- CDG-DXB quarters are confidential: 2024 annual total with the AMS-DXB quarterly shape.
+- The rounding inequality is applied per season, origin and day.
+
+Data limits: years are mixed (2024 and 2025); figures are nonstop segment passengers, not true O-D; the within-week shape is assumed. The BTS reports do not list JFK-DXB (it is below their 50th pair, 734,623 passengers), so Claude's earlier 800,000 assumption was too high.
+
+At the student's request, Claude updated `project_report.tex` to the Step 3 formulation (sets, demand derivation, variables, objective, constraints, valid inequality); description placeholders left for the student.
+
+Results (annual, weighted; 14.33M passengers, none unserved):
+- With connections: fuel 1,416,838 t, 54,802 flights, load factor 96%; stopped at the 1,200 s limit with 0.49% gap. The schedules need 87 to 137 aircraft per season, so `FLEET = 600` does not bind.
+- Direct only: fuel 1,551,307 t, 56,065 flights, load factor 87 to 89%; 0.44% gap in 63 s.

@@ -73,7 +73,8 @@ def pair_totals(annual, demand, summary, yv, load):
     return sorted(rows, key=lambda r: r["demand"])
 
 
-def plot_trip_summary(rows):
+def plot_trip_summary(rows, filename="step2_trip_summary.png",
+                      xlabel="Passengers or seats (3 requests, both directions)"):
     pos, height = np.arange(len(rows)), 0.27
     fig, ax = plt.subplots(figsize=(18, 15))
     for k, (key, color, label) in enumerate([
@@ -83,17 +84,17 @@ def plot_trip_summary(rows):
         ax.barh(pos + (1 - k) * height, [r[key] for r in rows], height, color=color,
                 edgecolor="white", linewidth=1, label=label)
     ax.set_yticks(pos, [r["pair"] for r in rows])
-    ax.set_xlabel("Passengers or seats (3 requests, both directions)")
+    ax.set_xlabel(xlabel)
     ax.xaxis.set_major_formatter("{x:,.0f}")
     ax.legend(frameon=False, ncol=3, loc="lower center", bbox_to_anchor=(0.5, 1.0))
     ps.style(ax)
     ax.grid(axis="y", visible=False)
     fig.tight_layout()
-    fig.savefig(ps.OUT / "step2_trip_summary.png", dpi=150)
+    fig.savefig(ps.OUT / filename, dpi=150)
     plt.close(fig)
 
 
-def plot_itinerary_mix(rows):
+def plot_itinerary_mix(rows, filename="step2_itinerary_mix.png"):
     names = [r["pair"] for r in rows]
     counts = np.array([[r["direct"], r["one_stop"]] for r in rows], dtype=float)
     share = 100 * counts / np.maximum(counts.sum(axis=1, keepdims=True), 1)
@@ -110,11 +111,11 @@ def plot_itinerary_mix(rows):
     ps.style(ax)
     ax.grid(axis="y", visible=False)
     fig.tight_layout()
-    fig.savefig(ps.OUT / "step2_itinerary_mix.png", dpi=150)
+    fig.savefig(ps.OUT / filename, dpi=150)
     plt.close(fig)
 
 
-def plot_map(rows):
+def plot_map(rows, filename="step2_map.png", title="Step 2 flights flown"):
     import geopandas as gpd
 
     from project_step1_map import FLIGHT, WORLD, base_map, great_circle
@@ -122,7 +123,7 @@ def plot_map(rows):
     top = max(r["onboard"] for r in rows)
     fig, ax = plt.subplots(figsize=(20, 10))
     base_map(ax, gpd.read_file(WORLD),
-             "Step 2 flights flown (line width: passengers on board, both directions)")
+             f"{title} (line width: passengers on board, both directions)")
     for r in rows:  # ascending demand, so thick routes are drawn last
         if r["onboard"]:
             ax.plot(*great_circle(*r["pair"].split("-")), color=FLIGHT, alpha=0.6,
@@ -134,7 +135,7 @@ def plot_map(rows):
         ax.text(lon + offset[code][0], lat + offset[code][1], code, ha="center",
                 va="center", fontweight="bold", zorder=6)
     fig.tight_layout()
-    fig.savefig(ps.OUT / "step2_map.png", dpi=150, bbox_inches="tight")
+    fig.savefig(ps.OUT / filename, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
 

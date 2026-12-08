@@ -8,6 +8,7 @@
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \newcommand{\cmin}{c^{\min}}
 \newcommand{\cmax}{c^{\max}}
+\newcommand{\Seas}{\mathcal{S}}
 
 \title{Flight Scheduling and Passenger Assignment}
 \author{Kaushal Kaloo}
@@ -29,16 +30,20 @@ Symbol & \text{Definition} & Description \\
 \midrule
 $K$ & \{\text{JFK},\,\text{AMS},\,\text{BOM},\,\text{CDG},\,\text{DXB},\,\text{IST}\} & \desc \\
 $L$ & \{(k,k') \in K \times K : k \neq k'\} & \desc \\
-$T$ & \{0,1,\dots,H-1\},\quad H = 36 & \desc \\
-$F$ & \{(k,k',t) : (k,k') \in L,\; t \in T,\; t + \tau_{kk'} \leq H\} & \desc \\
-$T^{R}$ & \{0,\,8,\,16\} \subset T & \desc \\
-$R$ & \{r = (k_r,k'_r,t_r) : (k_r,k'_r) \in L,\; t_r \in T^{R}\} & \desc \\
+$\Seas$ & \{\text{Q1},\,\text{Q2},\,\text{Q3},\,\text{Q4}\} & \desc \\
+$\Delta$ & \{0,1,\dots,6\} & \desc \\
+$T$ & \{0,1,\dots,H-1\},\quad H = 7\kappa = 84 & \desc \\
+$T_\delta$ & \{\kappa\delta,\dots,\kappa(\delta+1)-1\},\quad \kappa = 12 & \desc \\
+$F$ & \{(k,k',t) : (k,k') \in L,\; t \in T\} & \desc \\
+$R$ & \{r = (k_r,k'_r,\sigma_r,\delta_r) : (k_r,k'_r) \in L,\;
+      \sigma_r \in \Seas,\; \delta_r \in \Delta\} & \desc \\
+$R_\sigma$ & \{r \in R : \sigma_r = \sigma\} & \desc \\
 \bottomrule
 \end{tabularx}
 
 \medskip
-For a flight $f = (k,k',t) \in F$, let $o(f) = k$, $e(f) = k'$, $s(f) = t$
-and $\ell(f) = (k,k')$.
+For a flight $f = (k,k',t) \in F$, let $o(f) = k$, $e(f) = k'$, $s(f) = t$,
+$\ell(f) = (k,k')$ and arrival slot $a(f) = (s(f) + \tau_{\ell(f)}) \bmod H$.
 
 \subsubsection*{Itineraries}
 
@@ -48,7 +53,8 @@ I^{2} &= \bigl\{(f_1,f_2) \in F \times F :\;
           e(f_1) = o(f_2),\;
           e(f_2) \neq o(f_1), \nonumber \\
       &\qquad\quad
-          \cmin \leq s(f_2) - s(f_1) - \tau_{\ell(f_1)} \leq \cmax \bigr\} \\
+          \cmin \leq \bigl( s(f_2) - s(f_1) - \tau_{\ell(f_1)} \bigr) \bmod H
+          \leq \cmax \bigr\} \\
 I     &= I^{1} \cup I^{2}
 \end{align}
 \desc
@@ -56,7 +62,7 @@ I     &= I^{1} \cup I^{2}
 \begin{align}
 I_r &= \bigl\{ i \in I :\; o(i_{\text{first}}) = k_r,\;
        e(i_{\text{last}}) = k'_r,\;
-       t_r \leq s(i_{\text{first}}) \leq t_r + W \bigr\}
+       s(i_{\text{first}}) \in T_{\delta_r} \bigr\}
        && \forall r \in R \\
 I_f &= \{ i \in I : f \in i \} && \forall f \in F
 \end{align}
@@ -70,29 +76,52 @@ I_f &= \{ i \in I : f \in i \} && \forall f \in F
 Symbol & Description \\
 \midrule
 $D_r$ & \desc \\
-$A_{kk'} = A_{k'k}$ & \desc \\
-$\varepsilon_r \sim \mathcal{U}(0.8,\,1.2)$ & \desc \\
+$A_{kk'\sigma}$ & \desc \\
+$g^{A}_{kk'\sigma}$ & \desc \\
+$g_\sigma = (90,\,91,\,92,\,92)$ & \desc \\
+$\omega_\sigma = g_\sigma / 7$ & \desc \\
+$\phi_\delta = (1,\,1,\,1,\,1,\,1,\,1.2,\,1.2)$ & \desc \\
 $d_\ell$ & \desc \\
 $v$ & \desc \\
 $h$ & \desc \\
 $\tau_\ell = \left\lceil d_\ell / (v\,h) \right\rceil$ & \desc \\
 $\cmin,\ \cmax$ & \desc \\
-$W$ & \desc \\
 $S$ & \desc \\
 $w_o$ & \desc \\
 $w_p$ & \desc \\
 $f_b$ & \desc \\
 $Q$ & \desc \\
 $m$ & \desc \\
-$N_k$ & \desc \\
+$\Phi$ & \desc \\
 $\pi$ & \desc \\
 \bottomrule
 \end{tabularx}
 
-\subsubsection*{Synthetic demand}
+\subsubsection*{Demand data}
+
+Daily demand from the quarterly passengers $A_{kk'\sigma}$, recorded over
+$g^{A}_{kk'\sigma}$ days:
 \begin{equation}
-D_r = \operatorname{round}\!\left( \frac{A_{k_r k'_r}}{2 \times 365} \, \varepsilon_r \right)
+D_r = \operatorname{round}\!\left(
+      \frac{7 \, A_{k_r k'_r \sigma_r}}{g^{A}_{k_r k'_r \sigma_r}}
+      \cdot \frac{\phi_{\delta_r}}{\sum_{\delta \in \Delta} \phi_\delta} \right)
 \qquad \forall r \in R
+\end{equation}
+\desc
+
+Where only an annual total $A^{\text{yr}}$ exists,
+$(k,k') = (\text{CDG},\text{DXB})$ with $(j,j') = (\text{AMS},\text{DXB})$,
+and the same in the reverse direction:
+\begin{equation}
+A_{kk'\sigma} = A^{\text{yr}}_{kk'}
+   \frac{A_{jj'\sigma}}{\sum_{\sigma' \in \Seas} A_{jj'\sigma'}}
+\end{equation}
+\desc
+
+Assumed for $(k,k') \in \{(\text{DXB},\text{JFK}),\,(\text{JFK},\text{DXB})\}$:
+\begin{equation}
+\frac{A_{kk'\sigma}}{g^{A}_{kk'\sigma}} = \frac{350{,}000}{365}
+\qquad \forall \sigma \in \Seas
 \end{equation}
 \desc
 
@@ -103,33 +132,35 @@ D_r = \operatorname{round}\!\left( \frac{A_{k_r k'_r}}{2 \times 365} \, \varepsi
 \toprule
 \text{Variable} & \text{Domain} & Description \\
 \midrule
-y_f & \mathbb{Z}_{\geq 0},\quad f \in F & \desc \\
-x_{r,i} & \mathbb{Z}_{\geq 0},\quad r \in R,\; i \in I_r & \desc \\
+y_{\sigma f} & \mathbb{Z}_{\geq 0},\quad \sigma \in \Seas,\; f \in F & \desc \\
+x_{r,i} & \mathbb{R}_{\geq 0},\quad r \in R,\; i \in I_r & \desc \\
 u_r & \mathbb{R}_{\geq 0},\quad r \in R & \desc \\
-n_{k,t} & \mathbb{R}_{\geq 0},\quad k \in K,\; t \in \{0,\dots,H\} & \desc \\
+n_{\sigma kt} & \mathbb{R}_{\geq 0},\quad \sigma \in \Seas,\; k \in K,\; t \in T & \desc \\
 \bottomrule
 \end{tabularx}
 
 \subsubsection*{Auxiliary expressions}
 
-Passengers on board flight $f$:
+Passengers on board flight $f$ in season $\sigma$:
 \begin{equation}
-X_f = \sum_{r \in R} \; \sum_{i \in I_r \cap I_f} x_{r,i}
-\qquad \forall f \in F
+X_{\sigma f} = \sum_{r \in R_\sigma} \; \sum_{i \in I_r \cap I_f} x_{r,i}
+\qquad \forall \sigma \in \Seas,\; f \in F
 \end{equation}
 \desc
 
-Fuel burned on flight $f$:
+Fuel burned on flight $f$ in season $\sigma$:
 \begin{equation}
-B_f = f_b \, d_{\ell(f)} \left( w_o \, y_f + w_p \, X_f \right)
-\qquad \forall f \in F
+B_{\sigma f} = f_b \, d_{\ell(f)}
+   \left( w_o \, y_{\sigma f} + w_p \, X_{\sigma f} \right)
+\qquad \forall \sigma \in \Seas,\; f \in F
 \end{equation}
 \desc
 
 \subsection{Objective Function}
 
 \begin{equation}
-\min \quad \sum_{f \in F} B_f \;+\; \pi \sum_{r \in R} u_r
+\min \quad \sum_{\sigma \in \Seas} \omega_\sigma
+   \left( \sum_{f \in F} B_{\sigma f} \;+\; \pi \sum_{r \in R_\sigma} u_r \right)
 \end{equation}
 \desc
 
@@ -143,52 +174,58 @@ B_f = f_b \, d_{\ell(f)} \left( w_o \, y_f + w_p \, X_f \right)
 
 \subsubsection*{Seat capacity}
 \begin{equation}
-X_f \leq S \, y_f \qquad \forall f \in F
+X_{\sigma f} \leq S \, y_{\sigma f} \qquad \forall \sigma \in \Seas,\; f \in F
 \end{equation}
 \desc
 
 \subsubsection*{Fuel tank capacity}
 \begin{equation}
-(1 + m) \, B_f \leq Q \, y_f \qquad \forall f \in F
+(1 + m) \, B_{\sigma f} \leq Q \, y_{\sigma f}
+\qquad \forall \sigma \in \Seas,\; f \in F
 \end{equation}
 \desc
 
 \subsubsection*{Aircraft balance}
 \begin{equation}
-n_{k,t+1} = n_{k,t}
-  \;-\; \sum_{\substack{f \in F:\; o(f) = k,\\ s(f) = t}} y_f
-  \;+\; \sum_{\substack{f \in F:\; e(f) = k,\\ s(f) + \tau_{\ell(f)} = t+1}} y_f
-\qquad \forall k \in K,\; t \in T
+n_{\sigma k,(t+1) \bmod H} = n_{\sigma kt}
+  \;-\; \sum_{\substack{f \in F:\; o(f) = k,\\ s(f) = t}} y_{\sigma f}
+  \;+\; \sum_{\substack{f \in F:\; e(f) = k,\\ a(f) = (t+1) \bmod H}} y_{\sigma f}
+\qquad \forall \sigma \in \Seas,\; k \in K,\; t \in T
 \end{equation}
 \desc
 
 \subsubsection*{Aircraft availability}
 \begin{equation}
-\sum_{\substack{f \in F:\; o(f) = k,\\ s(f) = t}} y_f \leq n_{k,t}
-\qquad \forall k \in K,\; t \in T
+\sum_{\substack{f \in F:\; o(f) = k,\\ s(f) = t}} y_{\sigma f} \leq n_{\sigma kt}
+\qquad \forall \sigma \in \Seas,\; k \in K,\; t \in T
 \end{equation}
 \desc
 
-\subsubsection*{Initial and terminal conditions}
+\subsubsection*{Fleet size}
+
+Flights in the air at the start of the week:
+$F^{+} = \{ f \in F : s(f) + \tau_{\ell(f)} > H \}$.
 \begin{equation}
-n_{k,0} = N_k, \qquad n_{k,H} = N_k \qquad \forall k \in K
+\sum_{k \in K} n_{\sigma k 0} + \sum_{f \in F^{+}} y_{\sigma f} \leq \Phi
+\qquad \forall \sigma \in \Seas
 \end{equation}
 \desc
 
 \subsection{Valid Inequality}
 
-For $k \in K$ and $t \in T^{R}$:
+For $\sigma \in \Seas$, $k \in K$ and $\delta \in \Delta$:
 \begin{align}
-R_{kt} &= \{ r \in R : k_r = k,\; t_r = t \}, &
-D_{kt} &= \sum_{r \in R_{kt}} D_r, \nonumber \\
-\eta_{kt} &= \left\lceil D_{kt} / S \right\rceil, &
-\rho_{kt} &= D_{kt} - S \, (\eta_{kt} - 1)
+R_{\sigma k\delta} &= \{ r \in R_\sigma : k_r = k,\; \delta_r = \delta \}, &
+D_{\sigma k\delta} &= \sum_{r \in R_{\sigma k\delta}} D_r, \nonumber \\
+\eta_{\sigma k\delta} &= \left\lceil D_{\sigma k\delta} / S \right\rceil, &
+\rho_{\sigma k\delta} &= D_{\sigma k\delta} - S \, (\eta_{\sigma k\delta} - 1)
 \end{align}
 \begin{equation}
-\sum_{\substack{f \in F:\; o(f) = k,\\ t \leq s(f) \leq t + W}} y_f
-\;+\; \frac{1}{\rho_{kt}} \sum_{r \in R_{kt}} u_r
-\;\geq\; \eta_{kt}
-\qquad \forall k \in K,\; t \in T^{R} : D_{kt} > 0
+\sum_{\substack{f \in F:\; o(f) = k,\\ s(f) \in T_\delta}} y_{\sigma f}
+\;+\; \frac{1}{\rho_{\sigma k\delta}} \sum_{r \in R_{\sigma k\delta}} u_r
+\;\geq\; \eta_{\sigma k\delta}
+\qquad \forall \sigma \in \Seas,\; k \in K,\; \delta \in \Delta :
+D_{\sigma k\delta} > 0
 \end{equation}
 \desc
 

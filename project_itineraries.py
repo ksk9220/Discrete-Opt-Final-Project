@@ -20,10 +20,14 @@ DIST = {leg: great_circle_miles(*leg) for leg in LEGS}
 TAU = {leg: ceil(DIST[leg] / SPEED / SLOT_H) for leg in LEGS}
 
 
-def build_itineraries():
-    """Each itinerary is a tuple of flights (origin, destination, departure slot)."""
-    horizon = len(T)  # a flight must land by the end of the horizon
-    direct = [((a, b, t),) for a, b in LEGS for t in T if t + TAU[a, b] <= horizon]
+def build_itineraries(horizon=None, cyclic=False):
+    """Each itinerary is a tuple of flights (origin, destination, departure slot).
+
+    cyclic: the horizon repeats, so flights and connections wrap around its end.
+    """
+    horizon = horizon or len(T)  # unless cyclic, a flight must land by the end of the horizon
+    direct = [((a, b, t),) for a, b in LEGS for t in range(horizon)
+              if cyclic or t + TAU[a, b] <= horizon]
     one_stop = []
     for ((a, b, t1),) in direct:
         arrive = t1 + TAU[a, b]
@@ -31,8 +35,8 @@ def build_itineraries():
             if b2 != b or c == a:
                 continue
             for t2 in range(arrive + C_MIN, arrive + C_MAX + 1):
-                if t2 + TAU[b, c] <= horizon:
-                    one_stop.append(((a, b, t1), (b, c, t2)))
+                if cyclic or t2 + TAU[b, c] <= horizon:
+                    one_stop.append(((a, b, t1), (b, c, t2 % horizon)))
     return direct + one_stop
 
 
