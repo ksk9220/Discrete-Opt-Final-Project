@@ -1,5 +1,6 @@
 """Step 1: flight scheduling and passenger assignment (formulation: project_1e.txt)."""
 import json
+from math import ceil
 from pathlib import Path
 
 import gurobipy as gp
@@ -79,6 +80,16 @@ def solve(demand, itineraries, verbose=True, log_file=None):
             arr = quicksum(y[a, b, s] for a, b, s in flights if b == k and s + TAU[a, b] == t + 1)
             m.addConstr(n[k, t + 1] == n[k, t] - dep + arr)
             m.addConstr(dep <= n[k, t])
+    # Valid inequality: rounded-up departures for the requests made at k in slot t
+    for k, t in sorted({(r[0], r[2]) for r in demand}):
+        group = [r for r in demand if (r[0], r[2]) == (k, t)]
+        total = sum(demand[r] for r in group)
+        if total == 0:
+            continue
+        needed = ceil(total / S)
+        rho = total - S * (needed - 1)  # passengers on the last, partly filled aircraft
+        m.addConstr(quicksum(y[f] for f in flights if f[0] == k and t <= f[2] <= t + W)
+                    + quicksum(u[r] for r in group) / rho >= needed, f"rounding[{k},{t}]")
     m.optimize()
     if m.SolCount == 0:
         raise RuntimeError(f"No solution, Gurobi status {m.Status}")

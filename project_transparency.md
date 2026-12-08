@@ -139,3 +139,11 @@ Results (2024 ratios):
 
 ### Itinerary matrix export
 - At the student's request, Claude wrote `project_step2_export.py`: `project_results/step2_itineraries.csv` (one row per itinerary) and `step2_itinerary_matrix.csv` (flight-by-itinerary 0/1 matrix).
+
+### Valid inequality added
+- After the hints, the student asked Claude to add the inequality. Claude wrote it in `project_step1.py` (`rounding[k,t]`, used by both steps) and as a "Valid Inequality" subsection in `project_report.tex`, with description placeholders for the student.
+- For requests at origin `k` in slot `t`, with total `D`, `eta = ceil(D/S)` and `rho = D - S(eta-1)`: departures from `k` in `[t, t+W]` plus (unserved of these requests)/`rho` >= `eta`.
+- Step 1 optimum unchanged (610.854 t).
+- Step 2 with connections, 600 s: root LP 11,952.0 to 11,952.9; best bound 11,962.9 to 12,023.5; incumbent 12,079.5 to 12,082.5; gap 0.97% to 0.49%. Previous log: `project_results/step2_with_connections_no_cut.log`.
+- Step 2 direct only: same optimum 13,296.6 t; root LP 11,999.6 to 12,021.7; runtime 0.5 s to 1.7 s.
+- Correction to Claude's earlier hint: overlapping request windows do not make the inequality invalid; they can only weaken it.

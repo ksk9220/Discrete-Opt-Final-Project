@@ -8,3 +8,7 @@ data/raw/dgca/25Q4_4.xlsx
 data/pair_passengers_eurostat.csv
 project_results/step2_itinerary_matrix.csv
 project_results/step2_itineraries.csv
+data/raw/bts/US International Air Passenger and Freight Statistics for September 2025.pdf
+data/raw/bts/US International Air Passenger and Freight Statistics 2025_Q4.pdf
+data/raw/bts/US International Air Passenger and Freight Statistics for June 2025.pdf
+data/raw/bts/US International Air Passenger and Freight Statistics for March 2025.pdf

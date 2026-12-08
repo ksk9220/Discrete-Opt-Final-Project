@@ -175,4 +175,21 @@ n_{k,0} = N_k, \qquad n_{k,H} = N_k \qquad \forall k \in K
 \end{equation}
 \desc
 
+\subsection{Valid Inequality}
+
+For $k \in K$ and $t \in T^{R}$:
+\begin{align}
+R_{kt} &= \{ r \in R : k_r = k,\; t_r = t \}, &
+D_{kt} &= \sum_{r \in R_{kt}} D_r, \nonumber \\
+\eta_{kt} &= \left\lceil D_{kt} / S \right\rceil, &
+\rho_{kt} &= D_{kt} - S \, (\eta_{kt} - 1)
+\end{align}
+\begin{equation}
+\sum_{\substack{f \in F:\; o(f) = k,\\ t \leq s(f) \leq t + W}} y_f
+\;+\; \frac{1}{\rho_{kt}} \sum_{r \in R_{kt}} u_r
+\;\geq\; \eta_{kt}
+\qquad \forall k \in K,\; t \in T^{R} : D_{kt} > 0
+\end{equation}
+\desc
+
 \end{document}

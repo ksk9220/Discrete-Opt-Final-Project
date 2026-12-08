@@ -1,5 +1,5 @@
 
-Gurobi 13.0.3 (win64) logging started Mon Dec  7 16:35:25 2026
+Gurobi 13.0.3 (win64) logging started Tue Dec  8 08:14:32 2026
 
 Set parameter LogFile to value "C:\Users\kaush\GitProjects\leaky-aviation\project_results\step2_direct_only.log"
 Set parameter TimeLimit to value 600
@@ -11,42 +11,64 @@ Thread count: 8 physical cores, 16 logical processors, using up to 16 threads
 Non-default parameters:
 TimeLimit  600
 
-Optimize a model with 2550 rows, 1680 columns and 6870 nonzeros (Min)
-Model fingerprint: 0xdb578e25
+Optimize a model with 2568 rows, 1680 columns and 7320 nonzeros (Min)
+Model fingerprint: 0x899c9ba7
 Model has 1458 linear objective coefficients
 Variable types: 312 continuous, 1368 integer (0 binary)
 Coefficient statistics:
   Matrix range     [2e-03, 3e+02]
   Objective range  [2e-03, 5e+02]
   Bounds range     [0e+00, 0e+00]
-  RHS range        [1e+02, 4e+03]
+  RHS range        [2e+01, 4e+03]
 
-Presolve removed 1797 rows and 106 columns
-Presolve time: 0.02s
-Presolved: 753 rows, 1574 columns, 3998 nonzeros
-Variable types: 0 continuous, 1574 integer (0 binary)
+Presolve removed 1797 rows and 16 columns
+Presolve time: 0.00s
+Presolved: 771 rows, 1664 columns, 4538 nonzeros
+Variable types: 0 continuous, 1664 integer (0 binary)
 
-Root relaxation: objective 1.199955e+04, 569 iterations, 0.01 seconds (0.00 work units)
+Root relaxation: objective 1.202165e+04, 669 iterations, 0.01 seconds (0.00 work units)
 
     Nodes    |    Current Node    |     Objective Bounds      |     Work
  Expl Unexpl |  Obj  Depth IntInf | Incumbent    BestBd   Gap | It/Node Time
 
-     0     0 11999.5502    0  215          - 11999.5502      -     -    0s
-H    0     0                    341719.20727 11999.5502  96.5%     -    0s
-     0     0 12311.0801    0  212 341719.207 12311.0801  96.4%     -    0s
-     0     0 13253.8524    0  132 341719.207 13253.8524  96.1%     -    0s
-     0     0 13253.9292    0   68 341719.207 13253.9292  96.1%     -    0s
-*    0     0               0    13296.629850 13296.6298  0.00%     -    0s
+     0     0 12021.6459    0  209          - 12021.6459      -     -    0s
+H    0     0                    5.983305e+07 12021.6459   100%     -    0s
+     0     0 13257.2776    0  108 5.9833e+07 13257.2776   100%     -    0s
+H    0     0                    5.877468e+07 13257.2776   100%     -    0s
+H    0     0                    575739.90287 13257.2776  97.7%     -    0s
+H    0     0                    462753.87205 13257.2776  97.1%     -    0s
+H    0     0                    462253.87983 13257.2776  97.1%     -    0s
+     0     0 13258.7397    0  113 462253.880 13258.7397  97.1%     -    0s
+H    0     0                    21935.291241 13258.7397  39.6%     -    0s
+H    0     0                    21435.299019 13258.7397  38.1%     -    0s
+H    0     0                    13361.390984 13258.7397  0.77%     -    0s
+     0     0 13278.7647    0  111 13361.3910 13278.7647  0.62%     -    0s
+     0     0 13282.6664    0   83 13361.3910 13282.6664  0.59%     -    0s
+     0     0 13282.6664    0   87 13361.3910 13282.6664  0.59%     -    0s
+H    0     0                    13350.328175 13282.6664  0.51%     -    0s
+H    0     0                    13296.629850 13282.6664  0.11%     -    0s
+     0     0 13282.8149    0  101 13296.6298 13282.8149  0.10%     -    0s
+     0     0 13282.8149    0  180 13296.6298 13282.8149  0.10%     -    0s
+     0     0 13282.8149    0   79 13296.6298 13282.8149  0.10%     -    0s
+     0     0 13282.8149    0   71 13296.6298 13282.8149  0.10%     -    0s
+     0     0 13282.8671    0   50 13296.6298 13282.8671  0.10%     -    0s
+     0     0 13282.8671    0   53 13296.6298 13282.8671  0.10%     -    0s
+     0     0 13282.8671    0   53 13296.6298 13282.8671  0.10%     -    0s
+     0     0 13282.8671    0   53 13296.6298 13282.8671  0.10%     -    0s
+     0     2 13282.8671    0   53 13296.6298 13282.8671  0.10%     -    0s
 
 Cutting planes:
-  Gomory: 103
-  MIR: 81
-  StrongCG: 2
+  Gomory: 86
+  MIR: 83
+  StrongCG: 4
+  Flow cover: 1
+  Zero half: 1
+  Mod-K: 1
 
-Explored 1 nodes (883 simplex iterations) in 0.48 seconds (0.11 work units)
+Explored 2830 nodes (6488 simplex iterations) in 1.70 seconds (0.52 work units)
 Thread count was 16 (of 16 available processors)
 
-Solution count 2: 13296.6 341719 
+Solution count 10: 13296.6 13296.6 13350.3 ... 462754
 
 Optimal solution found (tolerance 1.00e-04)
-Best objective 1.329662984991e+04, best bound 1.329662984988e+04, gap 0.0000%
+Best objective 1.329662984991e+04, best bound 1.329654895907e+04, gap 0.0006%

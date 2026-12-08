@@ -18,11 +18,11 @@
   },
   "with_connections": {
     "status": 9,
-    "mip_gap": 0.009652215448442115,
-    "runtime_s": 600.4919998645782,
-    "fuel_t": 12079.518301511653,
-    "flights": 447,
-    "load_factor": 0.9590989740029314,
+    "mip_gap": 0.0048804446549782195,
+    "runtime_s": 600.183000087738,
+    "fuel_t": 12082.49827513314,
+    "flights": 446,
+    "load_factor": 0.9607700633987939,
     "demand": 119607,
     "unserved": 0.0,
     "od_direct_connecting": {
@@ -47,16 +47,16 @@
         105
       ],
       "DXB-AMS": [
-        3539,
-        257
+        3412,
+        384
       ],
       "AMS-IST": [
         3407,
         0
       ],
       "IST-AMS": [
-        3657,
-        0
+        3597,
+        60
       ],
       "AMS-JFK": [
         4080,
@@ -87,8 +87,8 @@
         25
       ],
       "IST-BOM": [
-        1856,
-        225
+        1923,
+        158
       ],
       "BOM-JFK": [
         580,
@@ -103,8 +103,8 @@
         79
       ],
       "DXB-CDG": [
-        4875,
-        831
+        5164,
+        542
       ],
       "CDG-IST": [
         3835,
@@ -131,16 +131,16 @@
         0
       ],
       "DXB-JFK": [
-        3480,
-        190
+        3476,
+        194
       ],
       "JFK-DXB": [
         3168,
         0
       ],
       "IST-JFK": [
-        1717,
-        1083
+        1614,
+        1186
       ],
       "JFK-IST": [
         2000,
@@ -149,74 +149,75 @@
     },
     "passengers_by_path": {
       "AMS-BOM": 770,
-      "AMS-DXB-BOM": 8,
-      "AMS-IST-BOM": 6,
+      "AMS-DXB-BOM": 14,
       "BOM-AMS": 792,
       "AMS-CDG": 4759,
       "AMS-IST-CDG": 32,
       "CDG-AMS": 4503,
       "AMS-DXB": 3925,
       "AMS-IST-DXB": 105,
-      "DXB-AMS": 3539,
-      "DXB-IST-AMS": 257,
+      "DXB-AMS": 3412,
+      "DXB-IST-AMS": 229,
+      "DXB-CDG-AMS": 155,
       "AMS-IST": 3407,
-      "IST-AMS": 3657,
+      "IST-AMS": 3597,
+      "IST-CDG-AMS": 60,
       "AMS-JFK": 4080,
       "JFK-AMS": 3673,
       "BOM-CDG": 870,
-      "BOM-IST-CDG": 232,
-      "BOM-AMS-CDG": 33,
-      "BOM-DXB-CDG": 55,
+      "BOM-IST-CDG": 123,
+      "BOM-AMS-CDG": 23,
+      "BOM-DXB-CDG": 174,
       "CDG-BOM": 580,
-      "CDG-DXB-BOM": 6,
-      "CDG-IST-BOM": 731,
-      "CDG-AMS-BOM": 47,
+      "CDG-AMS-BOM": 97,
+      "CDG-DXB-BOM": 17,
+      "CDG-IST-BOM": 670,
       "BOM-DXB": 9203,
       "DXB-BOM": 9896,
       "BOM-IST": 2035,
       "BOM-DXB-IST": 25,
-      "IST-BOM": 1856,
-      "IST-DXB-BOM": 225,
-      "BOM-AMS-JFK": 258,
+      "IST-BOM": 1923,
+      "IST-DXB-BOM": 158,
+      "BOM-AMS-JFK": 254,
       "BOM-JFK": 580,
+      "BOM-DXB-JFK": 4,
       "JFK-BOM": 820,
       "JFK-DXB-BOM": 15,
       "JFK-IST-BOM": 17,
       "CDG-DXB": 4876,
       "CDG-IST-DXB": 79,
-      "DXB-CDG": 4875,
-      "DXB-IST-CDG": 829,
-      "DXB-AMS-CDG": 2,
+      "DXB-CDG": 5164,
+      "DXB-IST-CDG": 542,
       "CDG-IST": 3835,
       "IST-CDG": 4339,
       "CDG-JFK": 7777,
       "JFK-CDG": 7712,
       "DXB-IST": 6195,
       "IST-DXB": 5967,
-      "DXB-JFK": 3480,
-      "DXB-AMS-JFK": 167,
-      "DXB-IST-JFK": 23,
+      "DXB-JFK": 3476,
+      "DXB-IST-JFK": 126,
+      "DXB-AMS-JFK": 68,
       "JFK-DXB": 3168,
-      "IST-JFK": 1717,
-      "IST-AMS-JFK": 1005,
-      "IST-CDG-JFK": 78,
+      "IST-JFK": 1614,
+      "IST-AMS-JFK": 814,
+      "IST-CDG-JFK": 372,
       "JFK-IST": 2000,
-      "JFK-AMS-IST": 182,
-      "JFK-CDG-IST": 304
+      "JFK-AMS-IST": 211,
+      "JFK-CDG-IST": 275
     },
     "aircraft_used": {
       "JFK": 23,
-      "AMS": 21,
-      "BOM": 13,
-      "CDG": 21,
-      "DXB": 35,
-      "IST": 13
+      "AMS": 18,
+      "BOM": 15,
+      "CDG": 23,
+      "DXB": 33,
+      "IST": 15
     }
   },
   "direct_only": {
     "status": 2,
-    "mip_gap": 1.994145045383249e-12,
-    "runtime_s": 0.4779999256134033,
+    "mip_gap": 6.083559656044508e-06,
+    "runtime_s": 1.7019999027252197,
     "fuel_t": 13296.629849907447,
     "flights": 469,
     "load_factor": 0.8793985736342916,
@@ -378,10 +379,10 @@
     },
     "aircraft_used": {
       "JFK": 26,
-      "AMS": 19,
-      "BOM": 18,
-      "CDG": 28,
-      "DXB": 25,
+      "AMS": 18,
+      "BOM": 15,
+      "CDG": 22,
+      "DXB": 26,
       "IST": 25
     }
   },
