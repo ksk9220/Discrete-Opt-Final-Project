@@ -91,3 +91,51 @@ Retained from the student's drafts: objective (fuel burn), linear leg fuel expre
 ### Formulation strength (student asked whether `project_step1.py` is strong)
 - Claude's assessment: weak. LP relaxation 456.66 vs. integer optimum 610.85 (25.24% gap).
 - Claude tested a tightened linking constraint in a temporary script (LP 610.03, 0.14% gap); project files unchanged. Hints given to the student, not the constraint itself.
+
+### Written by Claude (at the student's request): `project_report.tex`
+- LaTeX transcription of the model notation in `project_step1.py` and `project_itineraries.py` (sets, parameters, variables, objective, constraints). Descriptions left as placeholders for the student.
+
+---
+
+## Step 2: Scale-up to 7 airports and 2025 demand
+
+**Student's decisions:** airports JFK, AMS, CDG, DXB, BOM, SIN, IST; public segment data as demand; average-day scaling of annual totals; time resolution stays at 2 hours.
+
+Written by Claude (at the student's request):
+- `project_step2_network.py` and `project_results/step2_legs.csv`: great-circle distances, leg durations, itinerary counts. Step 1 files unchanged.
+- Coordinates for CDG, DXB, SIN, IST entered by Claude from memory; to be checked against OpenFlights.
+- No detour limit applied; counts at several limits reported for the student's decision.
+- Source check: Eurostat route tables (NL, FR, TR) end at 2024-Q4, so they hold no 2025 data. No data downloaded yet.
+- Student requested a flat geographic map of Step 1 flights and itineraries, with line width as passengers flown: `project_step1_map.py`, `project_results/step1_map.png`. Claude added a `passengers_by_path` entry to the summary in `project_step1.py` (formulation unchanged).
+- Student proposed dropping one airport because DXB-SIN, DXB-IST and SIN-IST had no data source. Claude corrected its own earlier report: Eurostat `avia_par_tr` has IST-DXB and IST-SIN (through 2024), so only DXB-SIN is missing. Claude recommended dropping SIN; decision pending.
+- **Student's decision:** drop SIN. Network rebuilt with JFK, AMS, CDG, DXB, BOM, IST.
+- With the student's approval, Claude downloaded Eurostat `avia_par_nl`, `avia_par_fr`, `avia_par_tr` (TSV) to `data/raw/eurostat/`. `project_step2_demand.py` extracts 2024 annual passengers carried (both directions) to `data/pair_passengers_eurostat.csv`: 12 of 15 pairs.
+- Missing: BOM-DXB, BOM-JFK, DXB-JFK. The BTS download link redirected to the TranStats homepage and the DGCA site did not yield the files, so neither was downloaded.
+- Student asked for finer demand resolution than annual. Claude added 2024 monthly extraction to `data/pair_passengers_monthly.csv`: 11 pairs with 12 months each. CDG-DXB monthly and quarterly values are flagged confidential (annual only). No within-month or time-of-day profile has been assumed.
+
+### Step 2 solve with synthetic demand
+**Student's decision:** continue with synthetic data for now, with relative demands taken from the downloaded annual data.
+
+Written by Claude: `project_step2_solve.py` (formulation unchanged), `project_results/step2_*` figures, logs and results.
+
+Choices made by Claude, pending the student's decision:
+- Each request is one average day per direction (annual / 365 / 2, symmetric), with +/-20% noise (seed 1), at the Step 1 request slots 0, 8, 16 (16 h apart, not 24 h).
+- Assumed annual passengers for pairs without data: BOM-DXB 2.39M (secondary source, unverified), BOM-JFK 0.2M and DXB-JFK 0.8M (Claude's assumptions).
+- Fleet placeholder of 100 aircraft per airport, so that the fleet does not bind. Aircraft have no cost in the objective.
+- Other parameters are the Step 1 placeholders; no detour limit.
+
+Results (2024 ratios):
+- With connections: fuel 12,079.5 t, 447 flights, load factor 95.9%, 0 unserved of 119,607; stopped at the 600 s limit with 0.97% gap.
+- Direct only: fuel 13,296.6 t, 469 flights, load factor 87.9%; optimal in 0.5 s.
+
+### Strengthening Step 2 (student asked for hints first)
+- Claude's earlier hint (tighter per-request linking) helps little at Step 2 scale: only 6 of 90 requests are below `S`. Claude corrected this to the student.
+- Claude tested in a temporary script (project files unchanged), 90 s per run: base LP 11,952.0, bound 11,962.3; per-request linking LP 11,954.3, bound 11,962.7; a rounding inequality on departures from each origin LP 11,952.9, bound 12,023.0 (gap 1.43% to 0.66%).
+- Hints given; the inequality is left for the student to write.
+
+### LaTeX formulation (`project_report.tex`)
+- At the student's request, Claude updated it to Step 2: six airports, request slots `T^R`, and the synthetic demand equation. Objective and constraints unchanged; description placeholders left for the student.
+- The rounding inequality is not included; the student has not written it yet.
+
+### Itinerary matrix export
+- At the student's request, Claude wrote `project_step2_export.py`: `project_results/step2_itineraries.csv` (one row per itinerary) and `step2_itinerary_matrix.csv` (flight-by-itinerary 0/1 matrix).
