@@ -1,0 +1,178 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,array}
+
+% Replace each \desc with your own text.
+\newcommand{\desc}{\textit{[Description]}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\cmin}{c^{\min}}
+\newcommand{\cmax}{c^{\max}}
+
+\title{Flight Scheduling and Passenger Assignment}
+\author{Kaushal Kaloo}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{Model}
+
+\desc
+
+\subsection{Sets}
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l>{$}l<{$}Y@{}}
+\toprule
+Symbol & \text{Definition} & Description \\
+\midrule
+$K$ & \{\text{JFK},\,\text{AMS},\,\text{BOM},\,\text{CDG},\,\text{DXB},\,\text{IST}\} & \desc \\
+$L$ & \{(k,k') \in K \times K : k \neq k'\} & \desc \\
+$T$ & \{0,1,\dots,H-1\},\quad H = 36 & \desc \\
+$F$ & \{(k,k',t) : (k,k') \in L,\; t \in T,\; t + \tau_{kk'} \leq H\} & \desc \\
+$T^{R}$ & \{0,\,8,\,16\} \subset T & \desc \\
+$R$ & \{r = (k_r,k'_r,t_r) : (k_r,k'_r) \in L,\; t_r \in T^{R}\} & \desc \\
+\bottomrule
+\end{tabularx}
+
+\medskip
+For a flight $f = (k,k',t) \in F$, let $o(f) = k$, $e(f) = k'$, $s(f) = t$
+and $\ell(f) = (k,k')$.
+
+\subsubsection*{Itineraries}
+
+\begin{align}
+I^{1} &= \{(f) : f \in F\} \\
+I^{2} &= \bigl\{(f_1,f_2) \in F \times F :\;
+          e(f_1) = o(f_2),\;
+          e(f_2) \neq o(f_1), \nonumber \\
+      &\qquad\quad
+          \cmin \leq s(f_2) - s(f_1) - \tau_{\ell(f_1)} \leq \cmax \bigr\} \\
+I     &= I^{1} \cup I^{2}
+\end{align}
+\desc
+
+\begin{align}
+I_r &= \bigl\{ i \in I :\; o(i_{\text{first}}) = k_r,\;
+       e(i_{\text{last}}) = k'_r,\;
+       t_r \leq s(i_{\text{first}}) \leq t_r + W \bigr\}
+       && \forall r \in R \\
+I_f &= \{ i \in I : f \in i \} && \forall f \in F
+\end{align}
+\desc
+
+\subsection{Parameters}
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}lY@{}}
+\toprule
+Symbol & Description \\
+\midrule
+$D_r$ & \desc \\
+$A_{kk'} = A_{k'k}$ & \desc \\
+$\varepsilon_r \sim \mathcal{U}(0.8,\,1.2)$ & \desc \\
+$d_\ell$ & \desc \\
+$v$ & \desc \\
+$h$ & \desc \\
+$\tau_\ell = \left\lceil d_\ell / (v\,h) \right\rceil$ & \desc \\
+$\cmin,\ \cmax$ & \desc \\
+$W$ & \desc \\
+$S$ & \desc \\
+$w_o$ & \desc \\
+$w_p$ & \desc \\
+$f_b$ & \desc \\
+$Q$ & \desc \\
+$m$ & \desc \\
+$N_k$ & \desc \\
+$\pi$ & \desc \\
+\bottomrule
+\end{tabularx}
+
+\subsubsection*{Synthetic demand}
+\begin{equation}
+D_r = \operatorname{round}\!\left( \frac{A_{k_r k'_r}}{2 \times 365} \, \varepsilon_r \right)
+\qquad \forall r \in R
+\end{equation}
+\desc
+
+\subsection{Decision Variables}
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}>{$}l<{$}>{$}l<{$}Y@{}}
+\toprule
+\text{Variable} & \text{Domain} & Description \\
+\midrule
+y_f & \mathbb{Z}_{\geq 0},\quad f \in F & \desc \\
+x_{r,i} & \mathbb{Z}_{\geq 0},\quad r \in R,\; i \in I_r & \desc \\
+u_r & \mathbb{R}_{\geq 0},\quad r \in R & \desc \\
+n_{k,t} & \mathbb{R}_{\geq 0},\quad k \in K,\; t \in \{0,\dots,H\} & \desc \\
+\bottomrule
+\end{tabularx}
+
+\subsubsection*{Auxiliary expressions}
+
+Passengers on board flight $f$:
+\begin{equation}
+X_f = \sum_{r \in R} \; \sum_{i \in I_r \cap I_f} x_{r,i}
+\qquad \forall f \in F
+\end{equation}
+\desc
+
+Fuel burned on flight $f$:
+\begin{equation}
+B_f = f_b \, d_{\ell(f)} \left( w_o \, y_f + w_p \, X_f \right)
+\qquad \forall f \in F
+\end{equation}
+\desc
+
+\subsection{Objective Function}
+
+\begin{equation}
+\min \quad \sum_{f \in F} B_f \;+\; \pi \sum_{r \in R} u_r
+\end{equation}
+\desc
+
+\subsection{Constraints}
+
+\subsubsection*{Demand}
+\begin{equation}
+\sum_{i \in I_r} x_{r,i} + u_r = D_r \qquad \forall r \in R
+\end{equation}
+\desc
+
+\subsubsection*{Seat capacity}
+\begin{equation}
+X_f \leq S \, y_f \qquad \forall f \in F
+\end{equation}
+\desc
+
+\subsubsection*{Fuel tank capacity}
+\begin{equation}
+(1 + m) \, B_f \leq Q \, y_f \qquad \forall f \in F
+\end{equation}
+\desc
+
+\subsubsection*{Aircraft balance}
+\begin{equation}
+n_{k,t+1} = n_{k,t}
+  \;-\; \sum_{\substack{f \in F:\; o(f) = k,\\ s(f) = t}} y_f
+  \;+\; \sum_{\substack{f \in F:\; e(f) = k,\\ s(f) + \tau_{\ell(f)} = t+1}} y_f
+\qquad \forall k \in K,\; t \in T
+\end{equation}
+\desc
+
+\subsubsection*{Aircraft availability}
+\begin{equation}
+\sum_{\substack{f \in F:\; o(f) = k,\\ s(f) = t}} y_f \leq n_{k,t}
+\qquad \forall k \in K,\; t \in T
+\end{equation}
+\desc
+
+\subsubsection*{Initial and terminal conditions}
+\begin{equation}
+n_{k,0} = N_k, \qquad n_{k,H} = N_k \qquad \forall k \in K
+\end{equation}
+\desc
+
+\end{document}
