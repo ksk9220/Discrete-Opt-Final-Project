@@ -8,6 +8,9 @@ timed schedule. Seasons share no constraint, so each is solved on its own.
 python project_step3_daily.py             solve; each passenger flies direct or one-stop
 python project_step3_daily.py --benchmark also solve a direct-only model for comparison
 python project_step3_daily.py --compare   also compare weak and tight daily formulations
+
+The Gurobi log is shown and saved to project_results/step3_daily_<run>.log. In each file the
+seasons follow in order: stage 1 LP relaxation, stage 1 MIP, stage 2 MIP.
 """
 import json
 import sys
@@ -98,8 +101,10 @@ def solve_two_stage(demand, itineraries):
     yv, xv, uv, bound, runtime = {}, {}, {}, 0.0, 0.0
     for s in SEASONS:
         season = {r: v for r, v in demand.items() if r[2] == s}
+        print(f"\n---- {s}, stage 1: flights per day (LP relaxation, then MIP) ----", flush=True)
         stats, counts = solve_daily(season, by_day)
         fixed = {(s, *f): c for f, c in counts.items()}
+        print(f"\n---- {s}, stage 2: place flights in slots ----", flush=True)
         solver, y_s, x_s, u_s = s3.solve(demand, itineraries, seasons=[s], daily=fixed,
                                          mip_gap=PLACE_GAP)
         yv.update(y_s)
@@ -129,8 +134,15 @@ def compare(demand, itineraries):
     return table
 
 
+def start_log(name):
+    """Send the solver log of every following model to one file, replacing the last run's."""
+    path = ps.OUT / f"step3_daily_{name}.log"
+    gp.setParam("LogFile", "")  # close the previous file
+    path.unlink(missing_ok=True)
+    gp.setParam("LogFile", str(path))
+
+
 def main():
-    gp.setParam("OutputFlag", 0)
     demand = s3.read_demand()
     itineraries = net.build_itineraries(horizon=s3.H, cyclic=True)
     results = {}
@@ -138,6 +150,7 @@ def main():
     if "--benchmark" in sys.argv:  # restricted model, only to measure what connections save
         runs.append(("direct_only", [i for i in itineraries if len(i) == 1]))
     for name, its in runs:
+        start_log(name)
         summary = results[name] = solve_two_stage(demand, its)
         print(f"\n== {name} ==")
         print(f"  objective {summary['objective']:,.0f}, bound {summary['bound']:,.0f}, "
@@ -148,6 +161,7 @@ def main():
         print("  aircraft needed: " + ", ".join(f"{s} {w['aircraft_needed']}"
                                                 for s, w in summary["weeks"].items()))
     if "--compare" in sys.argv:
+        start_log("compare")
         results["formulations"] = compare(demand, itineraries)
         print("\n== daily formulations, with connections ==")
         for name, row in results["formulations"].items():

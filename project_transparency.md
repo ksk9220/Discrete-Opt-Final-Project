@@ -181,3 +181,4 @@ Results (annual, weighted; 14.33M passengers, none unserved):
 - Daily formulations (LP gap / final gap / runtime): no cuts 0.767% / 0.630% / 482 s; origin-day 0.242% / 0.153% / 481 s; origin-day and groups 0.087% / 0.0086% / 50 s. The first two stopped at time limits.
 - Aircraft have no cost, so "aircraft needed" differs between equally good schedules and is not an optimized fleet size.
 - `project_report.tex` not updated with this formulation.
+- At the student's request, Claude turned the Gurobi log on in `project_step3_daily.py`; it is shown and saved to `project_results/step3_daily_<run>.log`.
