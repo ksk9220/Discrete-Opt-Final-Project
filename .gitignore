@@ -1,0 +1,10 @@
+data/raw/eurostat/avia_par_fr.tsv.gz
+data/raw/eurostat/avia_par_nl.tsv.gz
+data/raw/eurostat/avia_par_tr.tsv.gz
+data/raw/dgca/25Q1_4.xlsx
+data/raw/dgca/25Q2_4.xlsx
+data/raw/dgca/25Q3_4.xlsx
+data/raw/dgca/25Q4_4.xlsx
+data/pair_passengers_eurostat.csv
+project_results/step2_itinerary_matrix.csv
+project_results/step2_itineraries.csv
