@@ -86,10 +86,12 @@ def solve(demand, itineraries, verbose=True, log_file=None):
     yv = {f: round(y[f].X) for f in flights if y[f].X > 0.5}
     xv = {p: round(x[p].X) for p in pairs if x[p].X > 0.5}
     load = {f: sum(v for (r, i), v in xv.items() if f in itineraries[i]) for f in yv}
-    od = {}
+    od, paths = {}, {}
     for (r, i), v in xv.items():
         row = od.setdefault(r[:2], [0, 0])
         row[len(itineraries[i]) - 1] += v
+        path = "-".join([r[0]] + [f[1] for f in itineraries[i]])
+        paths[path] = paths.get(path, 0) + v
     summary = {
         "status": m.Status, "mip_gap": m.MIPGap, "runtime_s": m.Runtime,
         "fuel_t": sum(F_B * DIST[f[:2]] * (W_O * c + W_P * load[f]) for f, c in yv.items()),
@@ -98,6 +100,7 @@ def solve(demand, itineraries, verbose=True, log_file=None):
         "demand": sum(demand.values()),
         "unserved": sum(u[r].X for r in demand),
         "od_direct_connecting": {f"{o}-{d}": v for (o, d), v in od.items()},
+        "passengers_by_path": paths,
     }
     parked = {k: [round(n[k, t].X) for t in range(len(T) + 1)] for k in AIRPORTS}
     return summary, yv, load, parked
