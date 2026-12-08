@@ -184,7 +184,7 @@ Results (annual, weighted; 14.33M passengers, none unserved):
 - At the student's request, Claude turned the Gurobi log on in `project_step3_daily.py`; it is shown and saved to `project_results/step3_daily_<run>.log`.
 - At the student's request, Claude removed the direct-only run (`--benchmark`) from `project_step3_daily.py`. The direct-only figures above come from the earlier version.
 - **Student's decision:** the two-stage formulation is the baseline, with no CORSIA or ETS compliance.
-- At the student's request, Claude rewrote `project_report.tex` to that formulation only (Stage 1 daily plan, Stage 2 slot schedule, annual objective and bound); description placeholders left for the student.
+- At the student's request, Claude rewrote `project_report.tex` to that formulation only (Stage 1 daily plan, Stage 2 slot schedule, annual objective and bound); description placeholders left for the student.
 
 ---
 
@@ -204,4 +204,26 @@ Results (annual):
 - 100% cap: fuel 1,412,177 t, SAF 0.1 t, cost 988.5M$, 53,290 flights. 195 of 4,083 weekly flights are on a different season-leg-day than in the baseline (near-equal schedules).
 - 85% cap: fuel 1,412,327 t, SAF 316,228 t (22.39%), cost 1,146.7M$ (+158.2M$), cap shadow price 182.1 $/t CO2eq.
 - Stage 1 stopped at the 480 s limit in both runs (gaps 0.013% and 0.036%).
+- `project_report.tex` not updated with this case.
+
+---
+
+## Case 2: EU ETS extension to departing flights (`project_case2_ets.py`)
+
+**Student's specification:** ETS at 80 $/t CO2 on the fossil jet fuel emissions of all flights departing AMS and CDG (including AMS-CDG), added to the objective of the `project_step3_daily.py` model; compare routing, fuel cost and fuel requirement (SAF vs jet) and report the ETS paid.
+
+Written by Claude at the student's request: `project_case2_ets.py` and its results.
+
+Conventions chosen by Claude, open to the student's revision:
+- The specification's "No cost of ETS compliance on jet fuel" is read as "on SAF", since the next line charges fossil jet fuel.
+- Fuel prices, SAF properties and the unserved penalty are those of Case 1; the Case 1 emission cap is not included.
+- The comparison baseline is the same model at an ETS price of 0 (fuel 1,412,164 t; `step3_daily` gave 1,412,176 t).
+
+Results (annual, no ETS -> ETS 80 $/t):
+- Fuel 1,412,164 -> 1,413,949 t, all fossil jet (no SAF in either); fuel cost 988.5 -> 989.8M$.
+- ETS paid 100.2M$ (the unchanged no-ETS schedule would pay 142.5M$); total cost 1,089.9M$.
+- Emissions of EU departures 1,781,592 -> 1,251,949 t CO2eq, of other departures 4,001,218 -> 4,538,171 t; total +7,310 t.
+- Nonstop AMS-DXB, CDG-DXB and AMS-BOM flights drop to zero; their passengers connect through IST. 932 of 4,119 weekly flights move.
+- SAF would be cheaper than jet fuel plus allowances only above 122.1 $/t CO2eq.
+- Gaps 0.011% and 0.021%.
 - `project_report.tex` not updated with this case.
