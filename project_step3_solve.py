@@ -6,6 +6,7 @@ unserved. Each week is cyclic. The objective weights each week by the weeks in i
 """
 import csv
 import json
+import sys
 from importlib.util import find_spec
 from math import ceil
 from pathlib import Path
@@ -33,7 +34,9 @@ def read_demand():
                 for r in csv.DictReader(fh)}
 
 
-def solve(demand, itineraries, seasons=SEASONS, time_limit=TIME_LIMIT, log_file=None):
+def solve(demand, itineraries, seasons=SEASONS, time_limit=TIME_LIMIT, log_file=None,
+          daily=None, mip_gap=MIP_GAP):
+    """daily: {(season, origin, destination, day): flights} to fix and place into slots."""
     demand = {r: v for r, v in demand.items() if r[2] in seasons}
     flights = [(a, b, t) for a, b in net.LEGS for t in range(H)]
     choices = {}  # (origin, destination, day of first departure) -> itineraries
@@ -50,8 +53,8 @@ def solve(demand, itineraries, seasons=SEASONS, time_limit=TIME_LIMIT, log_file=
         Path(log_file).unlink(missing_ok=True)  # Gurobi appends; keep only this run
         m.Params.LogFile = str(log_file)
     m.Params.TimeLimit = time_limit
-    m.Params.MIPGap = MIP_GAP
-    y = {(s, f): m.addVar(vtype=GRB.INTEGER, name=f"y[{s},{f}]") for s, f in on_flight}
+    m.Params.MIPGap = mip_gap
+    y ={(s, f): m.addVar(vtype=GRB.INTEGER, name=f"y[{s},{f}]") for s, f in on_flight}
     x = {p: m.addVar() for p in pairs}
     u = {r: m.addVar(name=f"u[{r}]") for r in demand}
     n = m.addVars(seasons, list(net.AIRPORTS), range(H), name="n")
@@ -95,6 +98,9 @@ def solve(demand, itineraries, seasons=SEASONS, time_limit=TIME_LIMIT, log_file=
         slots = range(day * SLOTS_PER_DAY, (day + 1) * SLOTS_PER_DAY)
         m.addConstr(quicksum(y[s, f] for t in slots for f in departing[k, t])
                     + quicksum(u[r] for r in group) / rho >= needed, f"rounding[{s},{k},{day}]")
+    for (s, a, b, day), count in (daily or {}).items():
+        slots = range(day * SLOTS_PER_DAY, (day + 1) * SLOTS_PER_DAY)
+        m.addConstr(quicksum(y[s, (a, b, t)] for t in slots) == count, f"daily[{s},{a},{b},{day}]")
     m.optimize()
     if m.SolCount == 0:
         raise RuntimeError(f"No solution, Gurobi status {m.Status}")
@@ -187,8 +193,10 @@ def main():
     demand = read_demand()
     itineraries = net.build_itineraries(horizon=H, cyclic=True)
     results = {"fleet": FLEET}
-    for name, its in [("with_connections", itineraries),
-                      ("direct_only", [i for i in itineraries if len(i) == 1])]:
+    runs = [("with_connections", itineraries)]  # direct or one-stop is chosen by the model
+    if "--benchmark" in sys.argv:  # restricted model, only to measure what connections save
+        runs.append(("direct_only", [i for i in itineraries if len(i) == 1]))
+    for name, its in runs:
         solver, yv, xv, uv = solve(demand, its, log_file=ps.OUT / f"step3_{name}.log")
         summary, load = summarize(demand, its, solver, yv, xv, uv)
         results[name] = summary

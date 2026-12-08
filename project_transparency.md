@@ -173,3 +173,11 @@ At the student's request, Claude updated `project_report.tex` to the Step 3 form
 Results (annual, weighted; 14.33M passengers, none unserved):
 - With connections: fuel 1,416,838 t, 54,802 flights, load factor 96%; stopped at the 1,200 s limit with 0.49% gap. The schedules need 87 to 137 aircraft per season, so `FLEET = 600` does not bind.
 - Direct only: fuel 1,551,307 t, 56,065 flights, load factor 87 to 89%; 0.44% gap in 63 s.
+
+### Daily-level formulation (`project_step3_daily.py`)
+- Student asked for tightening strategies with a CORSIA/ETS focus. Claude proposed and tested in temporary scripts: flights per leg and day, weekly departure-arrival balance, and a rounding inequality over each group of airports. After the results, the student asked Claude to build it.
+- Written by Claude: `project_step3_daily.py` (daily model, then slot placement) and `project_results/step3_daily_results.json`. `solve` in `project_step3_solve.py` takes optional `daily` and `mip_gap` arguments; the slot model without them is unchanged (same Gurobi fingerprint).
+- With connections: fuel 1,412,176 t, bound 1,412,014 t, gap 0.0115%, 57 s, none unserved. Direct only: fuel 1,551,330 t, gap 0.0021%. The latest slot-model run reached 1,418,249 t with a 0.59% gap in 1,249 s.
+- Daily formulations (LP gap / final gap / runtime): no cuts 0.767% / 0.630% / 482 s; origin-day 0.242% / 0.153% / 481 s; origin-day and groups 0.087% / 0.0086% / 50 s. The first two stopped at time limits.
+- Aircraft have no cost, so "aircraft needed" differs between equally good schedules and is not an optimized fleet size.
+- `project_report.tex` not updated with this formulation.
