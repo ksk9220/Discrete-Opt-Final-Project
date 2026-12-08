@@ -9,6 +9,9 @@
 \newcommand{\cmin}{c^{\min}}
 \newcommand{\cmax}{c^{\max}}
 \newcommand{\Seas}{\mathcal{S}}
+\newcommand{\xbar}{\bar{x}}
+\newcommand{\ubar}{\bar{u}}
+\newcommand{\Xbar}{\bar{X}}
 
 \title{Flight Scheduling and Passenger Assignment}
 \author{Kaushal Kaloo}
@@ -17,7 +20,11 @@
 \begin{document}
 \maketitle
 
-\section{Model}
+\section{Baseline Model}
+
+Two-stage formulation without CORSIA or EU ETS compliance. Stage 1 chooses the
+number of flights per leg and day; Stage 2 places these flights in time slots.
+Both stages are solved separately for each season.
 
 \desc
 
@@ -34,6 +41,7 @@ $\Seas$ & \{\text{Q1},\,\text{Q2},\,\text{Q3},\,\text{Q4}\} & \desc \\
 $\Delta$ & \{0,1,\dots,6\} & \desc \\
 $T$ & \{0,1,\dots,H-1\},\quad H = 7\kappa = 84 & \desc \\
 $T_\delta$ & \{\kappa\delta,\dots,\kappa(\delta+1)-1\},\quad \kappa = 12 & \desc \\
+$P$ & \{(k,k',\delta) : (k,k') \in L,\; \delta \in \Delta\} & \desc \\
 $F$ & \{(k,k',t) : (k,k') \in L,\; t \in T\} & \desc \\
 $R$ & \{r = (k_r,k'_r,\sigma_r,\delta_r) : (k_r,k'_r) \in L,\;
       \sigma_r \in \Seas,\; \delta_r \in \Delta\} & \desc \\
@@ -43,9 +51,11 @@ $R_\sigma$ & \{r \in R : \sigma_r = \sigma\} & \desc \\
 
 \medskip
 For a flight $f = (k,k',t) \in F$, let $o(f) = k$, $e(f) = k'$, $s(f) = t$,
-$\ell(f) = (k,k')$ and arrival slot $a(f) = (s(f) + \tau_{\ell(f)}) \bmod H$.
+$\ell(f) = (k,k')$, arrival slot $a(f) = (s(f) + \tau_{\ell(f)}) \bmod H$ and
+daily flight $p(f) = (k,k',\lfloor t/\kappa \rfloor) \in P$. For a daily flight
+$p = (k,k',\delta) \in P$, let $o(p) = k$, $e(p) = k'$ and $\ell(p) = (k,k')$.
 
-\subsubsection*{Itineraries}
+\subsubsection*{Slot itineraries}
 
 \begin{align}
 I^{1} &= \{(f) : f \in F\} \\
@@ -65,6 +75,18 @@ I_r &= \bigl\{ i \in I :\; o(i_{\text{first}}) = k_r,\;
        s(i_{\text{first}}) \in T_{\delta_r} \bigr\}
        && \forall r \in R \\
 I_f &= \{ i \in I : f \in i \} && \forall f \in F
+\end{align}
+\desc
+
+\subsubsection*{Daily itineraries}
+
+\begin{align}
+J &= \bigl\{ (p(f))_{f \in i} : i \in I \bigr\} \\
+J_r &= \bigl\{ j \in J :\; o(j_{\text{first}}) = k_r,\;
+       e(j_{\text{last}}) = k'_r,\;
+       j_{\text{first}} \text{ on day } \delta_r \bigr\}
+       && \forall r \in R \\
+J_p &= \{ j \in J : p \in j \} && \forall p \in P
 \end{align}
 \desc
 
@@ -125,63 +147,156 @@ Assumed for $(k,k') \in \{(\text{DXB},\text{JFK}),\,(\text{JFK},\text{DXB})\}$:
 \end{equation}
 \desc
 
-\subsection{Decision Variables}
+%----------------------------------------------------------------------------
+\subsection{Stage 1: Daily Flight Plan}
+
+Solved for each season $\sigma \in \Seas$.
+
+\subsubsection*{Decision variables}
 
 \noindent
 \begin{tabularx}{\textwidth}{@{}>{$}l<{$}>{$}l<{$}Y@{}}
 \toprule
 \text{Variable} & \text{Domain} & Description \\
 \midrule
-y_{\sigma f} & \mathbb{Z}_{\geq 0},\quad \sigma \in \Seas,\; f \in F & \desc \\
-x_{r,i} & \mathbb{R}_{\geq 0},\quad r \in R,\; i \in I_r & \desc \\
-u_r & \mathbb{R}_{\geq 0},\quad r \in R & \desc \\
-n_{\sigma kt} & \mathbb{R}_{\geq 0},\quad \sigma \in \Seas,\; k \in K,\; t \in T & \desc \\
+z_{\sigma p} & \mathbb{Z}_{\geq 0},\quad p \in P & \desc \\
+\xbar_{r,j} & \mathbb{R}_{\geq 0},\quad r \in R_\sigma,\; j \in J_r & \desc \\
+\ubar_r & \mathbb{R}_{\geq 0},\quad r \in R_\sigma & \desc \\
 \bottomrule
 \end{tabularx}
 
-\subsubsection*{Auxiliary expressions}
-
-Passengers on board flight $f$ in season $\sigma$:
+\medskip
+Passengers on board daily flight $p$:
 \begin{equation}
-X_{\sigma f} = \sum_{r \in R_\sigma} \; \sum_{i \in I_r \cap I_f} x_{r,i}
-\qquad \forall \sigma \in \Seas,\; f \in F
+\Xbar_{\sigma p} = \sum_{r \in R_\sigma} \; \sum_{j \in J_r \cap J_p} \xbar_{r,j}
+\qquad \forall p \in P
 \end{equation}
 \desc
 
-Fuel burned on flight $f$ in season $\sigma$:
-\begin{equation}
-B_{\sigma f} = f_b \, d_{\ell(f)}
-   \left( w_o \, y_{\sigma f} + w_p \, X_{\sigma f} \right)
-\qquad \forall \sigma \in \Seas,\; f \in F
-\end{equation}
-\desc
-
-\subsection{Objective Function}
+\subsubsection*{Objective function}
 
 \begin{equation}
-\min \quad \sum_{\sigma \in \Seas} \omega_\sigma
-   \left( \sum_{f \in F} B_{\sigma f} \;+\; \pi \sum_{r \in R_\sigma} u_r \right)
+Z^{1}_{\sigma} = \min \quad
+   \sum_{p \in P} f_b \, d_{\ell(p)}
+   \left( w_o \, z_{\sigma p} + w_p \, \Xbar_{\sigma p} \right)
+   \;+\; \pi \sum_{r \in R_\sigma} \ubar_r
 \end{equation}
 \desc
-
-\subsection{Constraints}
 
 \subsubsection*{Demand}
 \begin{equation}
-\sum_{i \in I_r} x_{r,i} + u_r = D_r \qquad \forall r \in R
+\sum_{j \in J_r} \xbar_{r,j} + \ubar_r = D_r \qquad \forall r \in R_\sigma
 \end{equation}
 \desc
 
 \subsubsection*{Seat capacity}
 \begin{equation}
-X_{\sigma f} \leq S \, y_{\sigma f} \qquad \forall \sigma \in \Seas,\; f \in F
+\Xbar_{\sigma p} \leq S \, z_{\sigma p} \qquad \forall p \in P
+\end{equation}
+\desc
+
+\subsubsection*{Weekly aircraft balance}
+\begin{equation}
+\sum_{p \in P:\; o(p) = k} z_{\sigma p} = \sum_{p \in P:\; e(p) = k} z_{\sigma p}
+\qquad \forall k \in K
+\end{equation}
+\desc
+
+\subsubsection*{Valid inequality: origin and day}
+
+For $k \in K$ and $\delta \in \Delta$:
+\begin{align}
+R_{\sigma k\delta} &= \{ r \in R_\sigma : k_r = k,\; \delta_r = \delta \}, &
+D_{\sigma k\delta} &= \sum_{r \in R_{\sigma k\delta}} D_r, \nonumber \\
+\eta_{\sigma k\delta} &= \left\lceil D_{\sigma k\delta} / S \right\rceil, &
+\rho_{\sigma k\delta} &= D_{\sigma k\delta} - S \, (\eta_{\sigma k\delta} - 1)
+\end{align}
+\begin{equation}
+\sum_{k' \in K \setminus \{k\}} z_{\sigma (k,k',\delta)}
+\;+\; \frac{1}{\rho_{\sigma k\delta}} \sum_{r \in R_{\sigma k\delta}} \ubar_r
+\;\geq\; \eta_{\sigma k\delta}
+\qquad \forall k \in K,\; \delta \in \Delta : D_{\sigma k\delta} > 0
+\end{equation}
+\desc
+
+\subsubsection*{Valid inequality: airport groups}
+
+For $U \subset K$ with $U \neq \emptyset$:
+\begin{align}
+R_{\sigma U} &= \{ r \in R_\sigma : k_r \in U,\; k'_r \notin U \}, &
+D_{\sigma U} &= \sum_{r \in R_{\sigma U}} D_r, \nonumber \\
+\eta_{\sigma U} &= \left\lceil D_{\sigma U} / S \right\rceil, &
+\rho_{\sigma U} &= D_{\sigma U} - S \, (\eta_{\sigma U} - 1)
+\end{align}
+\begin{equation}
+\sum_{p \in P:\; o(p) \in U,\; e(p) \notin U} z_{\sigma p}
+\;+\; \frac{1}{\rho_{\sigma U}} \sum_{r \in R_{\sigma U}} \ubar_r
+\;\geq\; \eta_{\sigma U}
+\qquad \forall U \subset K : U \neq \emptyset,\; D_{\sigma U} > 0
+\end{equation}
+\desc
+
+%----------------------------------------------------------------------------
+\subsection{Stage 2: Slot Schedule}
+
+Solved for each season $\sigma \in \Seas$, with $z^{*}_{\sigma p}$ the daily
+flight counts from Stage 1.
+
+\subsubsection*{Decision variables}
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}>{$}l<{$}>{$}l<{$}Y@{}}
+\toprule
+\text{Variable} & \text{Domain} & Description \\
+\midrule
+y_{\sigma f} & \mathbb{Z}_{\geq 0},\quad f \in F & \desc \\
+x_{r,i} & \mathbb{R}_{\geq 0},\quad r \in R_\sigma,\; i \in I_r & \desc \\
+u_r & \mathbb{R}_{\geq 0},\quad r \in R_\sigma & \desc \\
+n_{\sigma kt} & \mathbb{R}_{\geq 0},\quad k \in K,\; t \in T & \desc \\
+\bottomrule
+\end{tabularx}
+
+\medskip
+Passengers on board and fuel burned on flight $f$:
+\begin{align}
+X_{\sigma f} &= \sum_{r \in R_\sigma} \; \sum_{i \in I_r \cap I_f} x_{r,i}
+&& \forall f \in F \\
+B_{\sigma f} &= f_b \, d_{\ell(f)}
+   \left( w_o \, y_{\sigma f} + w_p \, X_{\sigma f} \right)
+&& \forall f \in F
+\end{align}
+\desc
+
+\subsubsection*{Objective function}
+
+\begin{equation}
+Z^{2}_{\sigma} = \min \quad
+   \sum_{f \in F} B_{\sigma f} \;+\; \pi \sum_{r \in R_\sigma} u_r
+\end{equation}
+\desc
+
+\subsubsection*{Daily flight counts}
+\begin{equation}
+\sum_{t \in T_\delta} y_{\sigma (k,k',t)} = z^{*}_{\sigma (k,k',\delta)}
+\qquad \forall (k,k',\delta) \in P
+\end{equation}
+\desc
+
+\subsubsection*{Demand}
+\begin{equation}
+\sum_{i \in I_r} x_{r,i} + u_r = D_r \qquad \forall r \in R_\sigma
+\end{equation}
+\desc
+
+\subsubsection*{Seat capacity}
+\begin{equation}
+X_{\sigma f} \leq S \, y_{\sigma f} \qquad \forall f \in F
 \end{equation}
 \desc
 
 \subsubsection*{Fuel tank capacity}
 \begin{equation}
-(1 + m) \, B_{\sigma f} \leq Q \, y_{\sigma f}
-\qquad \forall \sigma \in \Seas,\; f \in F
+(1 + m) \, B_{\sigma f} \leq Q \, y_{\sigma f} \qquad \forall f \in F
 \end{equation}
 \desc
 
@@ -190,14 +305,14 @@ X_{\sigma f} \leq S \, y_{\sigma f} \qquad \forall \sigma \in \Seas,\; f \in F
 n_{\sigma k,(t+1) \bmod H} = n_{\sigma kt}
   \;-\; \sum_{\substack{f \in F:\; o(f) = k,\\ s(f) = t}} y_{\sigma f}
   \;+\; \sum_{\substack{f \in F:\; e(f) = k,\\ a(f) = (t+1) \bmod H}} y_{\sigma f}
-\qquad \forall \sigma \in \Seas,\; k \in K,\; t \in T
+\qquad \forall k \in K,\; t \in T
 \end{equation}
 \desc
 
 \subsubsection*{Aircraft availability}
 \begin{equation}
 \sum_{\substack{f \in F:\; o(f) = k,\\ s(f) = t}} y_{\sigma f} \leq n_{\sigma kt}
-\qquad \forall \sigma \in \Seas,\; k \in K,\; t \in T
+\qquad \forall k \in K,\; t \in T
 \end{equation}
 \desc
 
@@ -207,26 +322,30 @@ Flights in the air at the start of the week:
 $F^{+} = \{ f \in F : s(f) + \tau_{\ell(f)} > H \}$.
 \begin{equation}
 \sum_{k \in K} n_{\sigma k 0} + \sum_{f \in F^{+}} y_{\sigma f} \leq \Phi
-\qquad \forall \sigma \in \Seas
 \end{equation}
 \desc
 
-\subsection{Valid Inequality}
-
-For $\sigma \in \Seas$, $k \in K$ and $\delta \in \Delta$:
-\begin{align}
-R_{\sigma k\delta} &= \{ r \in R_\sigma : k_r = k,\; \delta_r = \delta \}, &
-D_{\sigma k\delta} &= \sum_{r \in R_{\sigma k\delta}} D_r, \nonumber \\
-\eta_{\sigma k\delta} &= \left\lceil D_{\sigma k\delta} / S \right\rceil, &
-\rho_{\sigma k\delta} &= D_{\sigma k\delta} - S \, (\eta_{\sigma k\delta} - 1)
-\end{align}
+\subsubsection*{Valid inequality: origin and day}
 \begin{equation}
 \sum_{\substack{f \in F:\; o(f) = k,\\ s(f) \in T_\delta}} y_{\sigma f}
 \;+\; \frac{1}{\rho_{\sigma k\delta}} \sum_{r \in R_{\sigma k\delta}} u_r
 \;\geq\; \eta_{\sigma k\delta}
-\qquad \forall \sigma \in \Seas,\; k \in K,\; \delta \in \Delta :
-D_{\sigma k\delta} > 0
+\qquad \forall k \in K,\; \delta \in \Delta : D_{\sigma k\delta} > 0
 \end{equation}
+\desc
+
+%----------------------------------------------------------------------------
+\subsection{Annual Objective and Bound}
+
+With $\underline{Z}^{1}_{\sigma}$ the best lower bound from Stage 1, $Z^{*}$ the
+optimal annual value of the slot-level model without the daily flight counts,
+and $Z$ the annual value of the Stage 2 schedules:
+\begin{align}
+Z &= \sum_{\sigma \in \Seas} \omega_\sigma Z^{2}_{\sigma} \\
+\mathrm{LB} &= \sum_{\sigma \in \Seas} \omega_\sigma \underline{Z}^{1}_{\sigma}
+   \;\leq\; Z^{*} \;\leq\; Z \\
+\text{gap} &= \frac{Z - \mathrm{LB}}{Z}
+\end{align}
 \desc
 
 \end{document}

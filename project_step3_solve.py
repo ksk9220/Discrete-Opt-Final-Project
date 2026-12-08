@@ -12,11 +12,13 @@ from math import ceil
 from pathlib import Path
 
 import gurobipy as gp
+import numpy as np
 from gurobipy import GRB, quicksum
 
 import project_step2_network as net  # must be imported before project_step1
 import project_step1 as ps
 import project_step2_solve as step2
+import matplotlib.pyplot as plt
 from project_step3_demand import DAYS_2025, OUT as DEMAND_CSV, SEASONS
 
 SLOTS_PER_DAY = 12
@@ -35,8 +37,9 @@ def read_demand():
 
 
 def solve(demand, itineraries, seasons=SEASONS, time_limit=TIME_LIMIT, log_file=None,
-          daily=None, mip_gap=MIP_GAP):
-    """daily: {(season, origin, destination, day): flights} to fix and place into slots."""
+          daily=None, mip_gap=MIP_GAP, policy=None):
+    """daily: {(season, origin, destination, day): flights} to fix and place into slots.
+    policy: function (model, burn, y, u) that sets its own objective and tank constraint."""
     demand = {r: v for r, v in demand.items() if r[2] in seasons}
     flights = [(a, b, t) for a, b in net.LEGS for t in range(H)]
     choices = {}  # (origin, destination, day of first departure) -> itineraries
@@ -62,13 +65,17 @@ def solve(demand, itineraries, seasons=SEASONS, time_limit=TIME_LIMIT, log_file=
     burn = {(s, f): ps.F_B * net.DIST[f[:2]] * (ps.W_O * y[s, f] + ps.W_P * X[s, f])
             for s, f in on_flight}
 
-    m.setObjective(quicksum(WEEKS[s] * burn[s, f] for s, f in on_flight)
-                   + quicksum(WEEKS[r[2]] * ps.PI * u[r] for r in demand), GRB.MINIMIZE)
+    if policy:
+        policy(m, burn, y, u)
+    else:
+        m.setObjective(quicksum(WEEKS[s] * burn[s, f] for s, f in on_flight)
+                       + quicksum(WEEKS[r[2]] * ps.PI * u[r] for r in demand), GRB.MINIMIZE)
     for r in demand:
         m.addConstr(quicksum(x[r, i] for i in choices[r[0], r[1], r[3]]) + u[r] == demand[r])
     for key in on_flight:
         m.addConstr(X[key] <= ps.S * y[key])
-        m.addConstr((1 + ps.MARGIN) * burn[key] <= ps.Q * y[key])
+        if not policy:
+            m.addConstr((1 + ps.MARGIN) * burn[key] <= ps.Q * y[key])
 
     departing = {(k, t): [f for f in flights if f[0] == k and f[2] == t]
                  for k in net.AIRPORTS for t in range(H)}
@@ -114,8 +121,9 @@ def solve(demand, itineraries, seasons=SEASONS, time_limit=TIME_LIMIT, log_file=
 
 def aircraft_needed(yv, season):
     """Smallest fleet that can fly one season's weekly schedule."""
+    # >= H: a flight landing exactly at slot 0 is not in the parked count below either
     total = sum(c for (s, f), c in yv.items()
-                if s == season and f[2] + net.TAU[f[:2]] > H)
+                if s == season and f[2] + net.TAU[f[:2]] >= H)
     for k in net.AIRPORTS:
         stock, low = 0, 0
         for t in range(H):
@@ -169,8 +177,78 @@ def summarize(demand, itineraries, solver, yv, xv, uv):
     return summary, load
 
 
-def figures(demand, summary, yv, load):
-    """Annual airport-pair figures, reusing the Step 2 plots."""
+def airport_grid(ylabel):
+    """k x k subplots, row = origin, column = destination; the diagonal is left blank."""
+    codes = list(net.AIRPORTS)
+    k = len(codes)
+    fig, axes = plt.subplots(k, k, figsize=(18, 16), sharey=True, layout="constrained")
+    cells = {}
+    for i, origin in enumerate(codes):
+        axes[0, i].set_title(codes[i], fontweight="bold")
+        axes[i, 0].annotate(origin, (-0.42, 0.5), xycoords="axes fraction", rotation=90,
+                            ha="center", va="center", fontweight="bold",
+                            fontsize=axes[0, i].title.get_fontsize())
+        for j, destination in enumerate(codes):
+            ax = axes[i, j]
+            if i == j:
+                ax.axis("off")
+                continue
+            cells[origin, destination] = ax
+            ps.style(ax)
+            ax.grid(axis="x", visible=False)
+            ax.set_xticks([])
+            ax.tick_params(axis="y", labelleft=j == (1 if i == 0 else 0))
+    fig.supxlabel("Destination (columns)")
+    fig.supylabel(f"Origin (rows): {ylabel}")
+    return fig, cells
+
+
+def save_grid(fig, cells, filename):
+    handles, labels = next(iter(cells.values())).get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, ncol=len(labels), loc="outside upper center")
+    fig.savefig(ps.OUT / filename, dpi=150)
+    plt.close(fig)
+
+
+def plot_trip_grid(demand, seats, onboard, filename="step3_trip_summary.png"):
+    """Annual demand, and seats split into passengers on board and vacant, in millions."""
+    fig, cells = airport_grid("annual passengers or seats (millions)")
+    style = dict(width=0.9, edgecolor="white", linewidth=1)
+    for leg, ax in cells.items():
+        wanted, flown, supplied = (t.get(leg, 0) / 1e6 for t in (demand, onboard, seats))
+        bars = ax.bar(0, wanted, color="#2a78d6", label="O-D demand", **style)
+        ax.bar_label(bars, fmt="%.2f", padding=2, fontsize=9, color=ps.INK)
+        bars = ax.bar(1, flown, color="#eb6834", label="Passengers on board (incl. connecting)",
+                      **style)
+        ax.bar_label(bars, fmt="%.2f", label_type="center", fontsize=9, color=ps.INK)
+        bars = ax.bar(1, supplied - flown, bottom=flown, color="#eb6834", alpha=0.5,
+                      label="Vacant seats", **style)
+        ax.bar_label(bars, labels=[f"{supplied:.2f}"], padding=2, fontsize=9, color=ps.INK)
+    top = max(*demand.values(), *seats.values()) / 1e6
+    next(iter(cells.values())).set_ylim(0, 1.15 * top)  # shared by all cells
+    save_grid(fig, cells, filename)
+
+
+def plot_mix_grid(od, filename="step3_itinerary_mix.png"):
+    """Direct and one-stop shares of passengers served by (origin, destination)."""
+    fig, cells = airport_grid("share of passengers served (%)")
+    for (origin, destination), ax in cells.items():
+        counts = np.array(od.get(f"{origin}-{destination}", [0, 0]), dtype=float)
+        share = 100 * counts / max(counts.sum(), 1)
+        for k, (color, label) in enumerate([("#2a78d6", "Direct"), ("#eb6834", "One-stop")]):
+            bars = ax.bar(0, share[k], 0.7, bottom=share[:k].sum(), color=color,
+                          edgecolor="white", linewidth=1.5, label=label)
+            ax.bar_label(bars, labels=[f"{share[k]:.0f}%" if share[k] >= 5 else ""],
+                         label_type="center", color=ps.INK,
+                         bbox=dict(facecolor="white", edgecolor="none", pad=1.5))
+        ax.set_xlim(-0.6, 0.6)
+    next(iter(cells.values())).set_ylim(0, 100)
+    save_grid(fig, cells, filename)
+
+
+def figures(demand, summary, yv, load, prefix="step3", map_title="Step 3 flights flown in a year",
+            note=None):
+    """Annual origin-destination grids and the airport-pair map."""
     totals = [{}, {}, {}]  # demand, flights, passengers on board by (origin, destination)
     for table, items in zip(totals, [
             ((r[:2], r[2], v) for r, v in demand.items()),
@@ -180,13 +258,15 @@ def figures(demand, summary, yv, load):
             table[leg] = table.get(leg, 0) + WEEKS[s] * value
     pairs = [(a, b) for a, b in net.LEGS if a < b]
     rows = step2.pair_totals(pairs, totals[0], summary, totals[1], totals[2])
-    step2.plot_trip_summary(rows, "step3_trip_summary.png",
-                            "Annual passengers or seats (both directions)")
-    step2.plot_itinerary_mix(rows, "step3_itinerary_mix.png")
+    demand_od, flights, onboard = totals
+    plot_trip_grid(demand_od, {leg: ps.S * c for leg, c in flights.items()}, onboard,
+                   f"{prefix}_trip_summary.png")
+    plot_mix_grid(summary["od_direct_connecting"], f"{prefix}_itinerary_mix.png")
     if find_spec("geopandas"):
-        step2.plot_map(rows, "step3_map.png", "Step 3 flights flown in a year")
+        step2.plot_map(rows, f"{prefix}_map.png", map_title, square=True,
+                       directional=onboard, note=note)
     else:
-        print("geopandas is not installed: step3_map.png not updated")
+        print(f"geopandas is not installed: {prefix}_map.png not updated")
 
 
 def main():

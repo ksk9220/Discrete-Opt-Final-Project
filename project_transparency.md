@@ -182,3 +182,26 @@ Results (annual, weighted; 14.33M passengers, none unserved):
 - Aircraft have no cost, so "aircraft needed" differs between equally good schedules and is not an optimized fleet size.
 - `project_report.tex` not updated with this formulation.
 - At the student's request, Claude turned the Gurobi log on in `project_step3_daily.py`; it is shown and saved to `project_results/step3_daily_<run>.log`.
+- At the student's request, Claude removed the direct-only run (`--benchmark`) from `project_step3_daily.py`. The direct-only figures above come from the earlier version.
+- **Student's decision:** the two-stage formulation is the baseline, with no CORSIA or ETS compliance.
+- At the student's request, Claude rewrote `project_report.tex` to that formulation only (Stage 1 daily plan, Stage 2 slot schedule, annual objective and bound); description placeholders left for the student.
+
+---
+
+## Case 1: CORSIA offsetting requirement (`project_case1_corsia.py`)
+
+**Student's specification:** baseline emissions `E_tot` and fuel reported on the daily map; fossil jet at 700 $/t and 91 g CO2eq/MJ, SAF at 1200 $/t and 30 g/MJ, LHV 45 MJ/kg; SAF purchase in the tank constraint; cost objective; system-wide emission cap of 85% of `E_tot` (100% as a check); uniform SAF availability and price.
+
+Written by Claude at the student's request: `project_case1_corsia.py`; emissions and map note in `project_step3_daily.py` (daily constraints moved into `add_daily_plan`, same Gurobi fingerprints); optional `policy` in `project_step3_solve.py`; optional `note` on the map.
+
+Conventions chosen by Claude, open to the student's revision:
+- Carbon price is a placeholder set to 0 (none was given); compliance cost is the SAF premium.
+- Unserved penalty is `pi` valued at the jet fuel price (350,000 $ per passenger).
+- The cap couples the seasons, so each stage is one model over all four.
+
+Results (annual):
+- Baseline: fuel 1,412,176 t, `E_tot` 5,782,862 t CO2eq, 53,240 flights.
+- 100% cap: fuel 1,412,177 t, SAF 0.1 t, cost 988.5M$, 53,290 flights. 195 of 4,083 weekly flights are on a different season-leg-day than in the baseline (near-equal schedules).
+- 85% cap: fuel 1,412,327 t, SAF 316,228 t (22.39%), cost 1,146.7M$ (+158.2M$), cap shadow price 182.1 $/t CO2eq.
+- Stage 1 stopped at the 480 s limit in both runs (gaps 0.013% and 0.036%).
+- `project_report.tex` not updated with this case.

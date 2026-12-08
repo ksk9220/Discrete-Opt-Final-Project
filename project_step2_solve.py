@@ -115,16 +115,42 @@ def plot_itinerary_mix(rows, filename="step2_itinerary_mix.png"):
     plt.close(fig)
 
 
-def plot_map(rows, filename="step2_map.png", title="Step 2 flights flown"):
+def direction_arc(a, b, side, n=200):
+    """Arc between two airports, bulging up (side=1) or down (side=-1) from the chord."""
+    (lat_a, lon_a), (lat_b, lon_b) = sorted((net.AIRPORTS[a], net.AIRPORTS[b]),
+                                            key=lambda p: p[1])  # west end first
+    s = np.linspace(0, 1, n)
+    dx, dy = lon_b - lon_a, 1.2 * (lat_b - lat_a)  # 1.2 is the map aspect
+    bulge = side * 0.15 * 4 * s * (1 - s)
+    return lon_a + s * dx - bulge * dy, lat_a + (s * dy + bulge * dx) / 1.2
+
+
+def plot_map(rows, filename="step2_map.png", title="Step 2 flights flown", square=False,
+             directional=None, note=None):
+    """directional: {(origin, destination): passengers on board} draws one arc per direction.
+    note: text box in the lower right corner."""
     import geopandas as gpd
 
-    from project_step1_map import FLIGHT, WORLD, base_map, great_circle
+    from project_step1_map import DIRECT, FLIGHT, STOP, WORLD, base_map, great_circle
 
-    top = max(r["onboard"] for r in rows)
-    fig, ax = plt.subplots(figsize=(20, 10))
+    top = max(directional.values()) if directional else max(r["onboard"] for r in rows)
+    fig, ax = plt.subplots(figsize=(14, 14) if square else (20, 10))
+    both = "" if directional else ", both directions"
     base_map(ax, gpd.read_file(WORLD),
-             f"{title} (line width: passengers on board, both directions)")
-    for r in rows:  # ascending demand, so thick routes are drawn last
+             f"{title}{chr(10) if square else ' '}(line width: passengers on board{both})")
+    if square:  # show more latitude rather than stretching the map
+        ax.set_xlim(-90, 90)
+        ax.set_ylim(-60, 90)  # 180 deg lon / aspect 1.2 = 150 deg lat
+    if directional:  # eastbound on the upper (convex) arc, westbound on the lower (concave)
+        for (a, b), pax in sorted(directional.items(), key=lambda kv: kv[1]):
+            if pax:
+                east = net.AIRPORTS[a][1] < net.AIRPORTS[b][1]
+                ax.plot(*direction_arc(a, b, 1 if east else -1), color=DIRECT if east else STOP,
+                        alpha=0.65, lw=max(1.0, 11 * pax / top), solid_capstyle="round", zorder=3)
+        for color, label in [(DIRECT, "Eastbound (upper arc)"), (STOP, "Westbound (lower arc)")]:
+            ax.plot([], [], color=color, lw=6, label=label)
+        ax.legend(loc="lower left", frameon=False)
+    for r in [] if directional else rows:  # ascending demand, so thick routes are drawn last
         if r["onboard"]:
             ax.plot(*great_circle(*r["pair"].split("-")), color=FLIGHT, alpha=0.6,
                     lw=max(1.0, 18 * r["onboard"] / top), solid_capstyle="round", zorder=3)
@@ -134,8 +160,12 @@ def plot_map(rows, filename="step2_map.png", title="Step 2 flights flown"):
         ax.plot(lon, lat, "o", ms=12, color="#0b0b0b", mec="white", mew=2, zorder=5)
         ax.text(lon + offset[code][0], lat + offset[code][1], code, ha="center",
                 va="center", fontweight="bold", zorder=6)
+    if note:
+        ax.text(0.98, 0.02, note, transform=ax.transAxes, ha="right", va="bottom", zorder=6,
+                bbox=dict(facecolor="white", edgecolor="#c3c2b7", pad=8))
     fig.tight_layout()
-    fig.savefig(ps.OUT / filename, dpi=150, bbox_inches="tight")
+    # a tight bounding box would crop the square canvas
+    fig.savefig(ps.OUT / filename, dpi=150, bbox_inches=None if square else "tight")
     plt.close(fig)
 
 

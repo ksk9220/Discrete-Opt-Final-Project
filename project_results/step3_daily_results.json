@@ -3,7 +3,7 @@
     "objective": 1412176.4095936115,
     "bound": 1412014.3606581835,
     "mip_gap": 0.00011475119845307605,
-    "runtime_s": 68.93699979782104,
+    "runtime_s": 58.99900007247925,
     "annual": {
       "demand": 14326970.142857142,
       "unserved": 0.0,
@@ -18,7 +18,7 @@
         "flights": 965,
         "fuel_t": 25391.05982823464,
         "load_factor": 0.9739074504198678,
-        "aircraft_needed": 126
+        "aircraft_needed": 134
       },
       "Q2": {
         "weight_weeks": 13.0,
@@ -27,7 +27,7 @@
         "flights": 1026,
         "fuel_t": 27092.613538835525,
         "load_factor": 0.9674968071519796,
-        "aircraft_needed": 93
+        "aircraft_needed": 128
       },
       "Q3": {
         "weight_weeks": 13.142857142857142,
@@ -36,7 +36,7 @@
         "flights": 1032,
         "fuel_t": 28127.18933855718,
         "load_factor": 0.9705793905372895,
-        "aircraft_needed": 106
+        "aircraft_needed": 132
       },
       "Q4": {
         "weight_weeks": 13.142857142857142,
@@ -45,7 +45,7 @@
         "flights": 1060,
         "fuel_t": 27683.806863400754,
         "load_factor": 0.9711288223812622,
-        "aircraft_needed": 134
+        "aircraft_needed": 142
       }
     },
     "od_direct_connecting": {
@@ -170,5 +170,7 @@
         122970.57142857139
       ]
     }
-  }
+  },
+  "fuel_Mt": 1.4121764095936116,
+  "E_tot_MtCO2e": 5.7828623972858395
 }
