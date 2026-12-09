@@ -12,15 +12,21 @@
 \newcommand{\xbar}{\bar{x}}
 \newcommand{\ubar}{\bar{u}}
 \newcommand{\Xbar}{\bar{X}}
+\newcommand{\qJ}{q^{\mathrm{J}}}
+\newcommand{\qS}{q^{\mathrm{S}}}
+\newcommand{\Units}{\mathcal{A}}
+% Numbers and tables; regenerate with: python project_report_values.py
+\input{project_results/report_values}
 
-\title{Flight Scheduling and Passenger Assignment}
+\title{Flight routing under global and regional policies for aviation sector emissions: A
+case study of intercontinental flights with EU layovers}
 \author{Kaushal Kaloo}
 \date{\today}
 
 \begin{document}
 \maketitle
-
-\section{Baseline Model}
+\section{Introduction}
+\section{Methods}
 
 Two-stage formulation without CORSIA or EU ETS compliance. Stage 1 chooses the
 number of flights per leg and day; Stage 2 places these flights in time slots.
@@ -347,5 +353,177 @@ Z &= \sum_{\sigma \in \Seas} \omega_\sigma Z^{2}_{\sigma} \\
 \text{gap} &= \frac{Z - \mathrm{LB}}{Z}
 \end{align}
 \desc
+
+%----------------------------------------------------------------------------
+\section{Policy Cases}
+
+Each case keeps the sets, demand, capacity, balance, availability, fleet and
+valid inequalities of the two-stage baseline. It adds fuel purchases, replaces
+the objective (in dollars instead of tonnes of fuel) and adds its policy, in both
+stages.
+
+\subsection{Common changes: fuel purchases}
+
+To write both stages at once, let $a \in \Units$ be a daily flight in Stage 1
+($\Units = P$, $y_{\sigma a} = z_{\sigma p}$) and a slot flight in Stage 2
+($\Units = F$, $y_{\sigma a} = y_{\sigma f}$), and let $B_{\sigma a}$ be the fuel
+burned,
+\begin{equation}
+B_{\sigma a} = f_b \, d_{\ell(a)}
+   \left( w_o \, y_{\sigma a} + w_p \, X_{\sigma a} \right),
+\end{equation}
+with $X_{\sigma a} = \Xbar_{\sigma p}$ and unserved passengers $u_r = \ubar_r$ in
+Stage 1. New variables $\qJ_{\sigma a}, \qS_{\sigma a} \geq 0$ are the tonnes of
+fossil jet fuel and SAF bought:
+\begin{align}
+\qJ_{\sigma a} + \qS_{\sigma a} &= B_{\sigma a}
+   && \forall a \in \Units \\
+(1 + m) \left( \qJ_{\sigma a} + \qS_{\sigma a} \right) &\leq Q \, y_{\sigma a}
+   && \forall a \in \Units
+\end{align}
+The second constraint replaces the baseline fuel tank capacity and also applies
+in Stage 1. Fuel prices are the same at every airport, so only SAF totals are
+meaningful, not their split across flights. The emission per tonne of fuel is
+$\varepsilon = \mathrm{LHV} \cdot e / 1000$.
+
+\medskip
+\noindent
+\begin{tabularx}{\textwidth}{@{}>{$}l<{$}lY@{}}
+\toprule
+\text{Symbol} & Value & Description \\
+\midrule
+c^{\mathrm{J}},\, c^{\mathrm{S}} & \PriceJet,\ \PriceSAF\ \$/t & Price of fossil jet fuel and SAF \\
+e^{\mathrm{J}},\, e^{\mathrm{S}} & \EIJet,\ \EISAF\ g/MJ & CO$_2$eq emission intensity \\
+\mathrm{LHV} & \LHVFuel\ MJ/kg & Energy content, both fuels \\
+\varepsilon^{\mathrm{J}},\, \varepsilon^{\mathrm{S}} & \EmisJet,\ \EmisSAF & t CO$_2$eq per t of fuel \\
+\pi c^{\mathrm{J}} & \PenaltyUSD\ \$ & Penalty per unserved passenger \\
+\alpha & \CapShare & Case 1: cap as a share of baseline emissions \\
+c^{\mathrm{O}} & \OffsetPrice\ \$/t & Case 1: offset price per t CO$_2$eq \\
+\lambda & \ETSPrice\ \$/t & Case 2: ETS allowance price per t CO$_2$eq \\
+K^{\mathrm{EU}} & $\{\mathrm{AMS}, \mathrm{CDG}\}$ & Case 2: EU airports \\
+\beta & \SAFShare & Case 3: minimum SAF share of fuel \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Case 1: CORSIA offsetting requirement}
+
+CORSIA is modelled as one annual, system-wide emission cap that can be exceeded
+by buying offsets. With $E^{\mathrm{tot}}$ the emissions of the baseline
+schedule,
+\begin{equation}
+E^{\mathrm{tot}} = \varepsilon^{\mathrm{J}}
+   \sum_{\sigma \in \Seas} \omega_\sigma \sum_{f \in F} B^{\mathrm{base}}_{\sigma f},
+\end{equation}
+a new variable $O \geq 0$ (t CO$_2$eq per year) is the offsets bought. The
+objective becomes
+\begin{equation}
+\min \quad \sum_{\sigma \in \Seas} \omega_\sigma
+   \Bigl[ \sum_{a \in \Units} \left( c^{\mathrm{J}} \qJ_{\sigma a}
+        + c^{\mathrm{S}} \qS_{\sigma a} \right)
+        + \pi c^{\mathrm{J}} \sum_{r \in R_\sigma} u_r \Bigr]
+   \;+\; c^{\mathrm{O}} \, O
+\end{equation}
+subject to the added cap
+\begin{equation}
+\sum_{\sigma \in \Seas} \omega_\sigma \sum_{a \in \Units}
+   \left( \varepsilon^{\mathrm{J}} \qJ_{\sigma a}
+        + \varepsilon^{\mathrm{S}} \qS_{\sigma a} \right)
+\;-\; O \;\leq\; \alpha \, E^{\mathrm{tot}}
+\end{equation}
+The cap couples the seasons, so each stage is solved as one model over all four
+seasons instead of one model per season.
+
+\subsection{Case 2: EU ETS extended to all EU departures}
+
+Allowances are paid on the fossil jet fuel burned on every flight leaving an EU
+airport, including flights within the EU. SAF pays no allowances and there is no
+emission cap. For each season $\sigma \in \Seas$,
+\begin{equation}
+\min \quad \sum_{a \in \Units}
+   \left( \left( c^{\mathrm{J}}
+      + \lambda \, \varepsilon^{\mathrm{J}} \, \mathbf{1}[\,o(a) \in K^{\mathrm{EU}}] \right)
+      \qJ_{\sigma a}
+      + c^{\mathrm{S}} \qS_{\sigma a} \right)
+   \;+\; \pi c^{\mathrm{J}} \sum_{r \in R_\sigma} u_r
+\end{equation}
+SAF is cheaper than jet fuel plus allowances only if
+$\lambda > (c^{\mathrm{S}} - c^{\mathrm{J}}) / \varepsilon^{\mathrm{J}}
+= \BreakEven$ \$/t.
+
+\subsection{Case 3: SAF blending mandate}
+
+No cap and no allowances. For each season $\sigma \in \Seas$,
+\begin{align}
+\min \quad & \sum_{a \in \Units} \left( c^{\mathrm{J}} \qJ_{\sigma a}
+   + c^{\mathrm{S}} \qS_{\sigma a} \right)
+   + \pi c^{\mathrm{J}} \sum_{r \in R_\sigma} u_r \\
+\text{s.t.} \quad & \sum_{a \in \Units} \qS_{\sigma a} \geq \beta
+   \sum_{a \in \Units} \left( \qJ_{\sigma a} + \qS_{\sigma a} \right)
+\end{align}
+
+%----------------------------------------------------------------------------
+\section{Monolithic and Two-Stage Baselines}
+
+The monolithic baseline is the slot-level model solved as one MIP over all four
+seasons, without Stage 1 and without the daily flight counts (time limit
+\MonoTimeLimit~s, MIP gap tolerance \MonoGapTol). The two-stage baseline solves
+each season separately: Stage 1 (time limit \StageOneTimeLimit~s, tolerance
+\StageOneGapTol) and then Stage 2 (tolerance \StageTwoGapTol).
+
+\begin{table}[ht]
+\centering
+\ComparisonTable
+\caption{Baseline comparison. Objective values are annual tonnes of fuel plus the
+unserved passenger penalty. $^{\dagger}$Stopped at the time limit.}
+\end{table}
+
+The two-stage sizes are summed over the four seasons; one season has
+\StageOneRows\ constraints and \StageOneCols\ variables in Stage 1 and
+\StageTwoRows\ constraints and \StageTwoCols\ variables in Stage 2. Its LP
+relaxation value is the season-weighted Stage 1 LP, which bounds the slot-level
+model from below; the Stage 2 LPs have fixed daily counts and give no such bound.
+The LP gap is $(Z - Z_{\mathrm{LP}}) / Z$ with $Z$ the best solution of that
+method, and the final gap uses the best lower bound.
+
+The two-stage method is larger in total but its largest model is much smaller. It
+is about \SpeedUp\ times faster, and its solution is \ObjGain\ lower than the best
+one the monolithic model found. Its LP bound is also tighter; Stage 1 has the
+airport group inequalities, which the monolithic model does not.
+
+%----------------------------------------------------------------------------
+\section{Results}
+
+The baseline is the two-stage model; cases 1--3 are CORSIA, EU ETS and SAF
+blending. The baseline considers fuel only, so its objective in dollars is
+$c^{\mathrm{J}} Z$, and the cost of compliance of case $n$ is
+\begin{equation}
+C_n = Z^{\$}_n - c^{\mathrm{J}} Z
+\end{equation}
+where $Z^{\$}_n$ is the annual objective of the case: fuel, offsets or
+allowances, and any unserved passenger penalty. Differences within the MIP gaps
+are solver noise.
+
+\begin{table}[ht]
+\centering
+\ResultsTable
+\caption{Annual results. Total emissions are from fuel burned, before offsets.}
+\end{table}
+
+\paragraph{Case 1 (CORSIA).} Avoiding a tonne of CO$_2$eq with SAF costs
+\SAFAbatement~\$, more than the offset price of \OffsetPrice~\$. The cap is met
+by buying \CaseOneOffsets~Mt of offsets for \CaseOneCost~M\$, so emissions from
+fuel do not fall.
+
+\paragraph{Case 2 (EU ETS).} The allowance price is below the SAF break-even of
+\BreakEven~\$/t, so no SAF is bought. Emissions of EU departures go from
+\EUEmisBefore\ to \EUEmisAfter~Mt and those of other departures from
+\OtherEmisBefore\ to \OtherEmisAfter~Mt, relative to the same model at a zero
+allowance price: fuel moves outside the scope of the ETS (carbon leakage). Total
+emissions change by \CaseTwoEmisChange\ against the baseline, at a compliance cost
+of \CaseTwoCost~M\$, of which \CaseTwoETS~M\$ is paid for allowances.
+
+\paragraph{Case 3 (SAF blending).} The mandate changes total emissions by
+\CaseThreeEmisChange\ for \CaseThreeCost~M\$, or \CaseThreePerTonne~\$ per tonne
+of CO$_2$eq avoided. It is the only case that lowers emissions from fuel.
 
 \end{document}
