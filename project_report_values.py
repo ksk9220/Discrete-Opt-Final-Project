@@ -16,7 +16,7 @@ import project_step3_daily as s3d
 from project_case1_corsia import CAPS, EI_SAF, OFFSET_PRICE, PENALTY, PRICE_JET, PRICE_SAF
 from project_case2_ets import BREAK_EVEN, ETS_PRICE
 from project_case3_saf import SAF_SHARE
-from project_step3_demand import SEASONS
+from project_step3_demand import QUARTERS
 
 TARGET = ps.OUT / "report_values.tex"
 NUMBER = r"([-+0-9.e]+)"
@@ -58,14 +58,14 @@ def baselines():
     mono = {**mono_log, "runtime": mono_run["runtime_s"],
             "objective": mono_run["annual"]["fuel_t"] + ps.PI * mono_run["annual"]["unserved"]}
 
-    # per season: stage 1 LP relaxation, stage 1 MIP, stage 2 MIP
+    # per quarter: stage 1 LP relaxation, stage 1 MIP, stage 2 MIP
     solves = parse_log("step3_daily_with_connections.log")
-    assert len(solves) == 3 * len(SEASONS), "unexpected two-stage log layout"
+    assert len(solves) == 3 * len(QUARTERS), "unexpected two-stage log layout"
     lps, first, second = solves[0::3], solves[1::3], solves[2::3]
     assert not any(r["mip"] for r in lps) and all(r["mip"] for r in first + second)
     run = read_json("step3_daily_results.json")["with_connections"]
     two = {key: sum(r[key] for r in first + second) for key in ("rows", "cols", "ints")}
-    two.update(lp=sum(s3.WEEKS[s] * r["lp"] for s, r in zip(SEASONS, lps)),
+    two.update(lp=sum(s3.WEEKS[s] * r["lp"] for s, r in zip(QUARTERS, lps)),
                objective=run["objective"], bound=run["bound"], runtime=run["runtime_s"],
                timed_out=any(r["timed_out"] for r in first + second))
     for model in (mono, two):

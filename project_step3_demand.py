@@ -1,4 +1,4 @@
-"""Step 3 demand: passengers per directed airport pair, season (calendar quarter) and day.
+"""Step 3 demand: passengers per directed airport pair, calendar quarter and day.
 
 Sources: DGCA 2025 city-pair tables (pairs with BOM), Eurostat 2024 route tables (other pairs)
 and one assumption (DXB-JFK). Values are passengers carried on nonstop segments, not true O-D.
@@ -14,7 +14,7 @@ ROOT = Path(__file__).parent
 RAW = ROOT / "data" / "raw"
 OUT = ROOT / "data" / "demand_daily.csv"
 
-SEASONS = ["Q1", "Q2", "Q3", "Q4"]
+QUARTERS = ["Q1", "Q2", "Q3", "Q4"]
 DAYS_2024 = [91, 91, 92, 92]  # days per quarter, Eurostat year
 DAYS_2025 = [90, 91, 92, 92]  # days per quarter, DGCA year and model year
 WEEKEND = 1.2                 # Saturday and Sunday demand relative to a weekday
@@ -101,11 +101,11 @@ def main():
 
     with OUT.open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
-        w.writerow(["season", "origin", "destination", "day", "passengers", "source"])
-        for q, season in enumerate(SEASONS):
+        w.writerow(["quarter", "origin", "destination", "day", "passengers", "source"])
+        for q, quarter in enumerate(QUARTERS):
             for (o, d), (values, source) in sorted(weekly.items()):
                 for day, factor in enumerate(DAY_FACTOR):
-                    w.writerow([season, o, d, day, round(values[q] * factor / sum(DAY_FACTOR)),
+                    w.writerow([quarter, o, d, day, round(values[q] * factor / sum(DAY_FACTOR)),
                                 source])
 
     print("annual passengers in the model year (weekly x days / 7):")

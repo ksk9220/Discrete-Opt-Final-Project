@@ -2,8 +2,8 @@
 
 The two-stage model of project_step3_daily.py with fossil jet fuel and SAF purchases per
 flight and a fuel cost objective. CORSIA (no emission cap) and EU ETS (no allowance cost)
-are both disabled. The mandate is on the system-wide total, imposed on each season: SAF and
-jet fuel have one price everywhere, so this costs the same as one annual constraint, seasons
+are both disabled. The mandate is on the system-wide total, imposed on each quarter: SAF and
+jet fuel have one price everywhere, so this costs the same as one annual constraint, quarters
 can still be solved on their own, and only the SAF total is meaningful, not its split across
 flights. The same model with a 0% mandate is the comparison baseline.
 
@@ -21,7 +21,7 @@ import project_step1 as ps
 import project_step3_solve as s3
 import project_step3_daily as s3d
 from project_case1_corsia import EI_SAF, PENALTY, PRICE_JET, PRICE_SAF, daily_counts
-from project_step3_demand import SEASONS
+from project_step3_demand import QUARTERS
 
 SAF_SHARE = 0.05  # minimum share of fuel mass (same energy share, SAF and jet have one LHV)
 
@@ -29,7 +29,7 @@ SAF_SHARE = 0.05  # minimum share of fuel mass (same energy share, SAF and jet h
 def add_policy(m, burn, y, u, share):
     """Fuel purchases, tank capacity, SAF mandate and cost objective. Returns the SAF variables.
 
-    burn, y: {(season, flight): fuel burned, aircraft}; u: {request: unserved passengers}.
+    burn, y: {(quarter, flight): fuel burned, aircraft}; u: {request: unserved passengers}.
     """
     jet = m.addVars(list(burn), name="jet")
     saf = m.addVars(list(burn), name="saf")
@@ -46,15 +46,15 @@ def add_policy(m, burn, y, u, share):
     return saf
 
 
-def solve_stage1(season, demand, by_day, share):
-    """Flights per leg and day in one season."""
+def solve_stage1(quarter, demand, by_day, share):
+    """Flights per leg and day in one quarter."""
     m = gp.Model("case3_daily")
     m.Params.TimeLimit = s3d.TIME_LIMIT
     m.Params.MIPGap = s3d.MIP_GAP
     flights, u, load = s3d.add_daily_plan(
-        m, {r: v for r, v in demand.items() if r[2] == season}, by_day)
-    y = {(season, f): v for f, v in flights.items()}
-    burn = {(season, f): ps.F_B * net.DIST[f[:2]] * (ps.W_O * v + ps.W_P * load[f])
+        m, {r: v for r, v in demand.items() if r[2] == quarter}, by_day)
+    y = {(quarter, f): v for f, v in flights.items()}
+    burn = {(quarter, f): ps.F_B * net.DIST[f[:2]] * (ps.W_O * v + ps.W_P * load[f])
             for f, v in flights.items()}
     add_policy(m, burn, y, u, share)
     m.optimize()
@@ -65,10 +65,10 @@ def solve_stage1(season, demand, by_day, share):
 
 
 def solve_case(demand, itineraries, share):
-    """Both stages and all seasons at one SAF share. Returns the summary, flights and loads."""
+    """Both stages and all quarters at one SAF share. Returns the summary, flights and loads."""
     by_day = s3d.daily_itineraries(itineraries)
     yv, xv, uv, saf, bound, runtime = {}, {}, {}, 0.0, 0.0, 0.0
-    for s in SEASONS:
+    for s in QUARTERS:
         print(f"\n---- SAF {share:.0%}, {s}, stage 1: flights per day ----", flush=True)
         stats, fixed = solve_stage1(s, demand, by_day, share)
         bought = {}
@@ -78,13 +78,13 @@ def solve_case(demand, itineraries, share):
             bought["model"] = m  # variable values are lost if the model is freed
 
         print(f"\n---- SAF {share:.0%}, {s}, stage 2: place flights in slots ----", flush=True)
-        solver, y_s, x_s, u_s = s3.solve(demand, itineraries, seasons=[s], daily=fixed,
+        solver, y_s, x_s, u_s = s3.solve(demand, itineraries, quarters=[s], daily=fixed,
                                          mip_gap=s3d.PLACE_GAP, policy=policy)
         yv.update(y_s)
         xv.update(x_s)
         uv.update(u_s)
         saf += s3.WEEKS[s] * sum(v.X for v in bought["saf"].values())
-        bound += stats["bound"]  # the objective already carries the season weights
+        bound += stats["bound"]  # the objective already carries the quarter weights
         runtime += stats["runtime_s"] + solver["runtime_s"]
     summary, load = s3.summarize(demand, itineraries, {}, yv, xv, uv)
 
@@ -133,7 +133,7 @@ def main():
 
     counts, base_counts = daily_counts(yv), daily_counts(base_yv)
     case["vs_no_mandate"] = {
-        # weekly flights per season, leg and day that are not in the no-mandate plan
+        # weekly flights per quarter, leg and day that are not in the no-mandate plan
         "weekly_flights_moved": sum(max(c - base_counts.get(k, 0), 0) for k, c in counts.items()),
         "weekly_flights": sum(base_counts.values())}
     results = {"no_mandate": base, "mandate": case}

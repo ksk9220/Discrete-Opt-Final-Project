@@ -3,7 +3,7 @@
 The two-stage model of project_step3_daily.py with fossil jet fuel and SAF purchases per
 flight and a cost objective: fuel + ETS price x CO2eq of the fossil jet fuel burned on
 flights leaving AMS or CDG. SAF pays no ETS. There is no emission cap (Case 1 is not
-included), so seasons are still solved on their own. The same model at an ETS price of 0 is
+included), so quarters are still solved on their own. The same model at an ETS price of 0 is
 the comparison baseline.
 
 python project_case2_ets.py   solve ETS prices of 0 (baseline) and 80 $/t
@@ -20,7 +20,7 @@ import project_step1 as ps
 import project_step3_solve as s3
 import project_step3_daily as s3d
 from project_case1_corsia import EI_SAF, PENALTY, PRICE_JET, PRICE_SAF, daily_counts
-from project_step3_demand import SEASONS
+from project_step3_demand import QUARTERS
 
 EU = ("AMS", "CDG")
 ETS_PRICE = 80.0  # $/t CO2eq
@@ -31,7 +31,7 @@ BREAK_EVEN = (PRICE_SAF - PRICE_JET) / s3d.emissions_t(1)
 def add_policy(m, burn, y, u, price):
     """Fuel purchases, tank capacity and cost objective with ETS. Returns the SAF variables.
 
-    burn, y: {(season, flight): fuel burned, aircraft}; u: {request: unserved passengers}.
+    burn, y: {(quarter, flight): fuel burned, aircraft}; u: {request: unserved passengers}.
     """
     jet = m.addVars(list(burn), name="jet")
     saf = m.addVars(list(burn), name="saf")
@@ -46,15 +46,15 @@ def add_policy(m, burn, y, u, price):
     return saf
 
 
-def solve_stage1(season, demand, by_day, price):
-    """Flights per leg and day in one season."""
+def solve_stage1(quarter, demand, by_day, price):
+    """Flights per leg and day in one quarter."""
     m = gp.Model("case2_daily")
     m.Params.TimeLimit = s3d.TIME_LIMIT
     m.Params.MIPGap = s3d.MIP_GAP
     flights, u, load = s3d.add_daily_plan(
-        m, {r: v for r, v in demand.items() if r[2] == season}, by_day)
-    y = {(season, f): v for f, v in flights.items()}
-    burn = {(season, f): ps.F_B * net.DIST[f[:2]] * (ps.W_O * v + ps.W_P * load[f])
+        m, {r: v for r, v in demand.items() if r[2] == quarter}, by_day)
+    y = {(quarter, f): v for f, v in flights.items()}
+    burn = {(quarter, f): ps.F_B * net.DIST[f[:2]] * (ps.W_O * v + ps.W_P * load[f])
             for f, v in flights.items()}
     add_policy(m, burn, y, u, price)
     m.optimize()
@@ -65,10 +65,10 @@ def solve_stage1(season, demand, by_day, price):
 
 
 def solve_case(demand, itineraries, price):
-    """Both stages and all seasons at one ETS price. Returns the summary, flights and loads."""
+    """Both stages and all quarters at one ETS price. Returns the summary, flights and loads."""
     by_day = s3d.daily_itineraries(itineraries)
     yv, xv, uv, saf_bought, bound, runtime = {}, {}, {}, {}, 0.0, 0.0
-    for s in SEASONS:
+    for s in QUARTERS:
         print(f"\n---- ETS {price:.0f} $/t, {s}, stage 1: flights per day ----", flush=True)
         stats, fixed = solve_stage1(s, demand, by_day, price)
         bought = {}
@@ -78,13 +78,13 @@ def solve_case(demand, itineraries, price):
             bought["model"] = m  # variable values are lost if the model is freed
 
         print(f"\n---- ETS {price:.0f} $/t, {s}, stage 2: place flights in slots ----", flush=True)
-        solver, y_s, x_s, u_s = s3.solve(demand, itineraries, seasons=[s], daily=fixed,
+        solver, y_s, x_s, u_s = s3.solve(demand, itineraries, quarters=[s], daily=fixed,
                                          mip_gap=s3d.PLACE_GAP, policy=policy)
         yv.update(y_s)
         xv.update(x_s)
         uv.update(u_s)
         saf_bought.update({key: v.X for key, v in bought["saf"].items()})
-        bound += stats["bound"]  # the objective already carries the season weights
+        bound += stats["bound"]  # the objective already carries the quarter weights
         runtime += stats["runtime_s"] + solver["runtime_s"]
     summary, load = s3.summarize(demand, itineraries, {}, yv, xv, uv)
 
@@ -166,7 +166,7 @@ def main():
 
     counts, base_counts = daily_counts(yv), daily_counts(base_yv)
     case["vs_no_ets"] = {
-        # weekly flights per season, leg and day that are not in the no-ETS plan
+        # weekly flights per quarter, leg and day that are not in the no-ETS plan
         "weekly_flights_moved": sum(max(c - base_counts.get(k, 0), 0) for k, c in counts.items()),
         "weekly_flights": sum(base_counts.values()),
         # allowances the unchanged no-ETS schedule would have had to buy

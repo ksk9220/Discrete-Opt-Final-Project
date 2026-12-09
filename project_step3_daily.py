@@ -3,14 +3,14 @@
 Stage 1 chooses flights per leg and day. It is a relaxation of project_step3_solve.py
 (any slot schedule adds up to a feasible daily plan), so its bound is a valid lower bound
 for the slot model. Stage 2 fixes the daily flight counts in the slot model to get a
-timed schedule. Seasons share no constraint, so each is solved on its own.
+timed schedule. Quarters share no constraint, so each is solved on its own.
 Figures are saved to project_results/step3_daily_*.png.
 
 python project_step3_daily.py             solve; each passenger flies direct or one-stop
 python project_step3_daily.py --compare   also compare weak and tight daily formulations
 
 The Gurobi log is shown and saved to project_results/step3_daily_<run>.log. In each file the
-seasons follow in order: stage 1 LP relaxation, stage 1 MIP, stage 2 MIP.
+quarters follow in order: stage 1 LP relaxation, stage 1 MIP, stage 2 MIP.
 """
 import json
 import sys
@@ -24,10 +24,10 @@ import project_step2_network as net  # must be imported before project_step1
 import project_step1 as ps
 import project_step3_solve as s3
 import matplotlib.pyplot as plt
-from project_step3_demand import SEASONS
+from project_step3_demand import QUARTERS
 
 DAYS = range(7)
-TIME_LIMIT = 120       # seconds per season, stage 1
+TIME_LIMIT = 120       # seconds per quarter, stage 1
 MIP_GAP = 1e-4         # stage 1
 PLACE_GAP = 1e-3       # stage 2
 LHV = 45.0             # MJ/kg, fossil jet fuel and SAF
@@ -58,7 +58,7 @@ def emissions_t(fuel_t, intensity=EI_JET):
 
 
 def add_daily_plan(m, demand, itineraries, cuts=CUTS["origin_day_and_groups"]):
-    """Add one season's flights, passengers and constraints. Returns flights, unserved, loads."""
+    """Add one quarter's flights, passengers and constraints. Returns flights, unserved, loads."""
     choices = {}  # (origin, destination, day of first departure) -> itineraries
     for i, it in enumerate(itineraries):
         choices.setdefault((it[0][0], it[-1][1], it[0][2]), []).append(i)
@@ -92,7 +92,7 @@ def add_daily_plan(m, demand, itineraries, cuts=CUTS["origin_day_and_groups"]):
 
 
 def solve_daily(demand, itineraries, cuts=CUTS["origin_day_and_groups"], time_limit=TIME_LIMIT):
-    """One season's weekly plan. demand: {(origin, destination, season, day): passengers}."""
+    """One quarter's weekly plan. demand: {(origin, destination, quarter, day): passengers}."""
     m = gp.Model("step3_daily")
     m.Params.TimeLimit = time_limit
     m.Params.MIPGap = MIP_GAP
@@ -111,16 +111,16 @@ def solve_daily(demand, itineraries, cuts=CUTS["origin_day_and_groups"], time_li
 
 
 def solve_two_stage(demand, itineraries):
-    """All seasons. Returns the checked summary, flights and loads of the timed schedule."""
+    """All quarters. Returns the checked summary, flights and loads of the timed schedule."""
     by_day = daily_itineraries(itineraries)
     yv, xv, uv, bound, runtime = {}, {}, {}, 0.0, 0.0
-    for s in SEASONS:
-        season = {r: v for r, v in demand.items() if r[2] == s}
+    for s in QUARTERS:
+        quarter = {r: v for r, v in demand.items() if r[2] == s}
         print(f"\n---- {s}, stage 1: flights per day (LP relaxation, then MIP) ----", flush=True)
-        stats, counts = solve_daily(season, by_day)
+        stats, counts = solve_daily(quarter, by_day)
         fixed = {(s, *f): c for f, c in counts.items()}
         print(f"\n---- {s}, stage 2: place flights in slots ----", flush=True)
-        solver, y_s, x_s, u_s = s3.solve(demand, itineraries, seasons=[s], daily=fixed,
+        solver, y_s, x_s, u_s = s3.solve(demand, itineraries, quarters=[s], daily=fixed,
                                          mip_gap=PLACE_GAP)
         yv.update(y_s)
         xv.update(x_s)
@@ -140,7 +140,7 @@ def compare(demand, itineraries):
     table = {}
     for name, cuts in CUTS.items():
         row = {"lp": 0.0, "objective": 0.0, "bound": 0.0, "runtime_s": 0.0}
-        for s in SEASONS:
+        for s in QUARTERS:
             stats, _ = solve_daily({r: v for r, v in demand.items() if r[2] == s}, by_day, cuts)
             for key in row:
                 row[key] += stats[key] * (1 if key == "runtime_s" else s3.WEEKS[s])
@@ -150,13 +150,13 @@ def compare(demand, itineraries):
     return table
 
 
-def aircraft_routes(yv, season):
-    """One (base, flights) route per aircraft for one season's week (first in, first out).
+def aircraft_routes(yv, quarter):
+    """One (base, flights) route per aircraft for one quarter's week (first in, first out).
 
     The model only counts aircraft, so this assignment is one of several possible. The base is
     where the aircraft is on Monday 00:00, or where it lands if it is then in the air.
     """
-    week = {f: c for (s, f), c in yv.items() if s == season}
+    week = {f: c for (s, f), c in yv.items() if s == quarter}
     departures, arrivals = {}, {}
     for (a, b, t), count in sorted(week.items()):
         departures.setdefault(t, []).extend([(a, b, t)] * count)
@@ -192,9 +192,9 @@ def aircraft_routes(yv, season):
     return routes
 
 
-def plot_aircraft_timeline(yv, load, season="Q1", filename="step3_daily_aircraft_timeline.png"):
+def plot_aircraft_timeline(yv, load, quarter="Q1", filename="step3_daily_aircraft_timeline.png"):
     """The week of the aircraft that flies the most legs, one row per day."""
-    base, route = max(aircraft_routes(yv, season), key=lambda r: len(r[1]))
+    base, route = max(aircraft_routes(yv, quarter), key=lambda r: len(r[1]))
     fig, ax = plt.subplots(figsize=(20, 11), layout="constrained")
     per_day, slot_h = s3.SLOTS_PER_DAY, 24 / s3.SLOTS_PER_DAY
 
@@ -222,7 +222,7 @@ def plot_aircraft_timeline(yv, load, season="Q1", filename="step3_daily_aircraft
     clock, here, seen = 0, base, set()
     for a, b, t in route:
         block(clock, t, f"{a}\n{slot_h * (t - clock):.0f} h", color=ps.GRID)
-        pax = load.get((season, (a, b, t)), 0) / yv[season, (a, b, t)]
+        pax = load.get((quarter, (a, b, t)), 0) / yv[quarter, (a, b, t)]
         block(t, t + net.TAU[a, b], f"{a}-{b}\n{pax:.0f} pax", color=COLOR[a],
               label="_" if a in seen else f"flight from {a}")
         seen.add(a)
@@ -234,7 +234,7 @@ def plot_aircraft_timeline(yv, load, season="Q1", filename="step3_daily_aircraft
     ax.set_yticks(list(DAYS), DAY_NAMES)
     ax.invert_yaxis()
     ax.set_xlabel("Hour of day (single clock); grey = on the ground")
-    fig.suptitle(f"{season}: one aircraft's week, {len(route)} flights, starting at {base}")
+    fig.suptitle(f"{quarter}: one aircraft's week, {len(route)} flights, starting at {base}")
     ax.spines[["top", "right", "left"]].set_visible(False)
     ax.tick_params(colors=ps.MUTED, left=False)
     handles, labels = ax.get_legend_handles_labels()

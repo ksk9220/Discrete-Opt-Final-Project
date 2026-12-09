@@ -3,7 +3,7 @@
 The two-stage model of project_step3_daily.py with fossil jet fuel and SAF purchases per
 flight, a cost objective, and emissions <= cap share x E_tot (baseline emissions) + offsets,
 with each tonne of offsets (the slack) bought at OFFSET_PRICE. The cap
-couples the seasons, so each stage is one model over all four seasons. SAF is available at
+couples the quarters, so each stage is one model over all four quarters. SAF is available at
 every airport at one price, so only its total is meaningful, not its split across flights.
 
 python project_case1_corsia.py   solve the baseline, then caps of 100% (check) and 85%
@@ -19,7 +19,7 @@ import project_step2_network as net  # must be imported before project_step1
 import project_step1 as ps
 import project_step3_solve as s3
 import project_step3_daily as s3d
-from project_step3_demand import SEASONS
+from project_step3_demand import QUARTERS
 
 PRICE_JET = 700.0      # $/t fossil jet fuel
 PRICE_SAF = 1200.0     # $/t SAF
@@ -32,7 +32,7 @@ CAPS = (1.00, 0.85)    # shares of E_tot; the last one is plotted
 def add_policy(m, burn, y, u, cap_t):
     """Fuel purchases, tank capacity, offsettable cap (t CO2eq per year) and cost objective.
 
-    burn, y: {(season, flight): fuel burned, aircraft}; u: {request: unserved passengers}.
+    burn, y: {(quarter, flight): fuel burned, aircraft}; u: {request: unserved passengers}.
     """
     jet = m.addVars(list(burn), name="jet")
     saf = m.addVars(list(burn), name="saf")
@@ -51,12 +51,12 @@ def add_policy(m, burn, y, u, cap_t):
 
 
 def solve_stage1(demand, by_day, cap_t):
-    """Flights per season, leg and day with the annual cap."""
+    """Flights per quarter, leg and day with the annual cap."""
     m = gp.Model("case1_daily")
-    m.Params.TimeLimit = len(SEASONS) * s3d.TIME_LIMIT
+    m.Params.TimeLimit = len(QUARTERS) * s3d.TIME_LIMIT
     m.Params.MIPGap = s3d.MIP_GAP
     y, u, burn = {}, {}, {}
-    for s in SEASONS:
+    for s in QUARTERS:
         flights, unserved, load = s3d.add_daily_plan(
             m, {r: v for r, v in demand.items() if r[2] == s}, by_day)
         u.update(unserved)
@@ -106,7 +106,7 @@ def solve_case(demand, itineraries, cap_t):
 
 
 def daily_counts(yv):
-    """{(season, origin, destination, day): flights} of a slot schedule."""
+    """{(quarter, origin, destination, day): flights} of a slot schedule."""
     counts = {}
     for (s, (a, b, t)), c in yv.items():
         key = s, a, b, t // s3.SLOTS_PER_DAY
@@ -137,7 +137,7 @@ def main():
         keys = set(counts) | set(base_counts)
         summary["vs_baseline"] = {
             "fuel_diff": summary["fuel_t"] / base_fuel - 1,
-            # weekly flights per season, leg and day that are not in the baseline plan
+            # weekly flights per quarter, leg and day that are not in the baseline plan
             "weekly_flights_moved": sum(max(counts.get(k, 0) - base_counts.get(k, 0), 0)
                                         for k in keys),
             "weekly_flights": sum(base_counts.values())}

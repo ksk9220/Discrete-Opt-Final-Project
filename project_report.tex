@@ -2,13 +2,16 @@
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs,tabularx,array}
+% bibtex backend: TeXworks' pdfLaTeX+MakeIndex+BibTeX does not run biber.
+\usepackage[authordate,backend=bibtex]{biblatex-chicago}
+\addbibresource{references.bib}
 
 % Replace each \desc with your own text.
 \newcommand{\desc}{\textit{[Description]}}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \newcommand{\cmin}{c^{\min}}
 \newcommand{\cmax}{c^{\max}}
-\newcommand{\Seas}{\mathcal{S}}
+\newcommand{\Quarters}{\mathcal{S}}
 \newcommand{\xbar}{\bar{x}}
 \newcommand{\ubar}{\bar{u}}
 \newcommand{\Xbar}{\bar{X}}
@@ -18,7 +21,7 @@
 % Numbers and tables; regenerate with: python project_report_values.py
 \input{project_results/report_values}
 
-\title{Flight routing under global and regional policies for aviation sector emissions: A
+\title{Flight scheduling and passenger assignment under carbon abatement policies for aviation: A
 case study of intercontinental flights with EU layovers}
 \author{Kaushal Kaloo}
 \date{\today}
@@ -26,11 +29,69 @@ case study of intercontinental flights with EU layovers}
 \begin{document}
 \maketitle
 \section{Introduction}
-\section{Methods}
+Commercial aviation represents 2\% of annual global CO2 emissions, of which 60\% comes from international flights. Aviation is generally considered as a hard-to-abate sector within transportation because of specific technological challenges with electrification of long-haul flights. While measures such as contrail management, fuel-efficient aircraft have some potential for emission reduction, fuel switching (i.e. shifting from fossil jet fuel to sustainable aviation fuels (SAF)) remains the most reliable option for decarbonization of aviation. However, SAF are more expensive as compared to fossil jet fuel and have limited supply compared to current fuel demand of aviation. This has led to low adoption of SAF in aviation and has prompted calls from policymakers to enforce alternative carbon abatement policies for aviation.  These policies can be broadly classified as follows: \\
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}lYYYY@{}}
+\toprule
+Sr & Policy  & Description & Coverage & Status \\
+\midrule
+1 & Carbon Offsetting & Buy carbon offsets from voluntary markets to cover flight emissions & International (CORSIA) \footnote{Carbon Offsetting and Reduction Scheme for International Aviation (CORSIA)} & Operational from 2027\\
+2 & Participation in ETS & Buy emission allowances from an emission trading scheme & Regional + International & Regional since 2012; International in Proposal \\
+3 & SAF mandates & Purchase mandates quantities of Sustainable Aviation Fuel (SAF) & Regional (ReFuelEU Aviation) & Operational from 2027  \\
+\bottomrule
+\end{tabularx}
+\\
+
+Aviation is a cost-sensitive industry and any added compliance cost from the above policies affects the profitability of operations. This may prompt airlines and passengers alike to reconsider travel, use alternative travel routes to avoid compliance cost in one region (such as diverting layovers from EU hubs to nearby non-EU hubs) i.e. so called "carbon leakage". 
+
+\section{Related Work}
+Several studies have addressed the challenges of aviation under carbon emission constraints, including studying the effect of climate policies on travel demand, cost of air travel and airline profitability. Specifically there are very few studies that embed policy constraints within an optimization framework and jointly determine the flight scheduling and passenger assignment. Estimating the exact effect of such policies on aviation sector is a complicated exercise because it involves multi-agent interactions and inter-dependent decisions. However, in this project, I restrict my scope to a "central planner" and simplify the problem as follows. 
+
+First, I develop a baseline model which optimizes flight scheduling and passenger assignment while serving trip demand between representative airports in North America, EU and Asia. Second, I embed policy constraints reflecting Carbon Offsetting (Case 1), Participation in ETS (Case 2) and SAF mandates (Case 3) into the baseline problem formulation. I then resolve the model and compare the flight scheduling, fuel use and emission reduction and the cost of compliance for each of these policies. Even though I have approached this problem from a top-down approach rather than the bottom-up approach common with transporation research, I find that my key takeaways are in good agreement with existing consensus on the effectiveness of these climate policies.
+
+\section{Data}
+
+Passenger volumes come from DGCA tables for the pairs with BOM
+\autocite{dgca_statistics} and from Eurostat route tables for the other pairs
+\autocite{eurostat_nl,eurostat_fr,eurostat_tr}. The U.S.\ DOT reports
+\autocite{bts_international} do not list DXB--JFK among their top 50 airport
+pairs.
+
+Daily demand from the quarterly passengers $A_{kk'\sigma}$, recorded over
+$g^{A}_{kk'\sigma}$ days:
+\begin{equation}
+D_r = \operatorname{round}\!\left(
+      \frac{7 \, A_{k_r k'_r \sigma_r}}{g^{A}_{k_r k'_r \sigma_r}}
+      \cdot \frac{\phi_{\delta_r}}{\sum_{\delta \in \Delta} \phi_\delta} \right)
+\qquad \forall r \in R
+\end{equation}
+\desc
+
+Where only an annual total $A^{\text{yr}}$ exists,
+$(k,k') = (\text{CDG},\text{DXB})$ with $(j,j') = (\text{AMS},\text{DXB})$,
+and the same in the reverse direction:
+\begin{equation}
+A_{kk'\sigma} = A^{\text{yr}}_{kk'}
+   \frac{A_{jj'\sigma}}{\sum_{\sigma' \in \Quarters} A_{jj'\sigma'}}
+\end{equation}
+\desc
+
+Assumed for $(k,k') \in \{(\text{DXB},\text{JFK}),\,(\text{JFK},\text{DXB})\}$:
+\begin{equation}
+\frac{A_{kk'\sigma}}{g^{A}_{kk'\sigma}} = \frac{350{,}000}{365}
+\qquad \forall \sigma \in \Quarters
+\end{equation}
+\desc
+
+\section{Formulation}
 
 Two-stage formulation without CORSIA or EU ETS compliance. Stage 1 chooses the
 number of flights per leg and day; Stage 2 places these flights in time slots.
-Both stages are solved separately for each season.
+Both stages are solved separately for each quarter.
+
+Choosing flights and passenger itineraries in a single (monolithic) model is
+related to the itinerary-based fleet assignment of \textcite{barnhart2002}.
 
 \desc
 
@@ -41,16 +102,16 @@ Both stages are solved separately for each season.
 \toprule
 Symbol & \text{Definition} & Description \\
 \midrule
-$K$ & \{\text{JFK},\,\text{AMS},\,\text{BOM},\,\text{CDG},\,\text{DXB},\,\text{IST}\} & \desc \\
-$L$ & \{(k,k') \in K \times K : k \neq k'\} & \desc \\
-$\Seas$ & \{\text{Q1},\,\text{Q2},\,\text{Q3},\,\text{Q4}\} & \desc \\
+$K$ & \{\text{JFK},\,\text{AMS},\,\text{BOM},\,\text{CDG},\,\text{DXB},\,\text{IST}\} & Set of airports\\
+$L$ & \{(k,k') \in K \times K : k \neq k'\} & Pairs of origin-destination (OD)\\
+$\Quarters$ & \{\text{Q1},\,\text{Q2},\,\text{Q3},\,\text{Q4}\} & Four calendar quarters \\
 $\Delta$ & \{0,1,\dots,6\} & \desc \\
 $T$ & \{0,1,\dots,H-1\},\quad H = 7\kappa = 84 & \desc \\
 $T_\delta$ & \{\kappa\delta,\dots,\kappa(\delta+1)-1\},\quad \kappa = 12 & \desc \\
 $P$ & \{(k,k',\delta) : (k,k') \in L,\; \delta \in \Delta\} & \desc \\
 $F$ & \{(k,k',t) : (k,k') \in L,\; t \in T\} & \desc \\
 $R$ & \{r = (k_r,k'_r,\sigma_r,\delta_r) : (k_r,k'_r) \in L,\;
-      \sigma_r \in \Seas,\; \delta_r \in \Delta\} & \desc \\
+      \sigma_r \in \Quarters,\; \delta_r \in \Delta\} & \desc \\
 $R_\sigma$ & \{r \in R : \sigma_r = \sigma\} & \desc \\
 \bottomrule
 \end{tabularx}
@@ -125,38 +186,11 @@ $\pi$ & \desc \\
 \bottomrule
 \end{tabularx}
 
-\subsubsection*{Demand data}
-
-Daily demand from the quarterly passengers $A_{kk'\sigma}$, recorded over
-$g^{A}_{kk'\sigma}$ days:
-\begin{equation}
-D_r = \operatorname{round}\!\left(
-      \frac{7 \, A_{k_r k'_r \sigma_r}}{g^{A}_{k_r k'_r \sigma_r}}
-      \cdot \frac{\phi_{\delta_r}}{\sum_{\delta \in \Delta} \phi_\delta} \right)
-\qquad \forall r \in R
-\end{equation}
-\desc
-
-Where only an annual total $A^{\text{yr}}$ exists,
-$(k,k') = (\text{CDG},\text{DXB})$ with $(j,j') = (\text{AMS},\text{DXB})$,
-and the same in the reverse direction:
-\begin{equation}
-A_{kk'\sigma} = A^{\text{yr}}_{kk'}
-   \frac{A_{jj'\sigma}}{\sum_{\sigma' \in \Seas} A_{jj'\sigma'}}
-\end{equation}
-\desc
-
-Assumed for $(k,k') \in \{(\text{DXB},\text{JFK}),\,(\text{JFK},\text{DXB})\}$:
-\begin{equation}
-\frac{A_{kk'\sigma}}{g^{A}_{kk'\sigma}} = \frac{350{,}000}{365}
-\qquad \forall \sigma \in \Seas
-\end{equation}
-\desc
 
 %----------------------------------------------------------------------------
 \subsection{Stage 1: Daily Flight Plan}
 
-Solved for each season $\sigma \in \Seas$.
+Solved for each quarter $\sigma \in \Quarters$.
 
 \subsubsection*{Decision variables}
 
@@ -245,7 +279,7 @@ D_{\sigma U} &= \sum_{r \in R_{\sigma U}} D_r, \nonumber \\
 %----------------------------------------------------------------------------
 \subsection{Stage 2: Slot Schedule}
 
-Solved for each season $\sigma \in \Seas$, with $z^{*}_{\sigma p}$ the daily
+Solved for each quarter $\sigma \in \Quarters$, with $z^{*}_{\sigma p}$ the daily
 flight counts from Stage 1.
 
 \subsubsection*{Decision variables}
@@ -347,8 +381,8 @@ With $\underline{Z}^{1}_{\sigma}$ the best lower bound from Stage 1, $Z^{*}$ the
 optimal annual value of the slot-level model without the daily flight counts,
 and $Z$ the annual value of the Stage 2 schedules:
 \begin{align}
-Z &= \sum_{\sigma \in \Seas} \omega_\sigma Z^{2}_{\sigma} \\
-\mathrm{LB} &= \sum_{\sigma \in \Seas} \omega_\sigma \underline{Z}^{1}_{\sigma}
+Z &= \sum_{\sigma \in \Quarters} \omega_\sigma Z^{2}_{\sigma} \\
+\mathrm{LB} &= \sum_{\sigma \in \Quarters} \omega_\sigma \underline{Z}^{1}_{\sigma}
    \;\leq\; Z^{*} \;\leq\; Z \\
 \text{gap} &= \frac{Z - \mathrm{LB}}{Z}
 \end{align}
@@ -412,12 +446,12 @@ by buying offsets. With $E^{\mathrm{tot}}$ the emissions of the baseline
 schedule,
 \begin{equation}
 E^{\mathrm{tot}} = \varepsilon^{\mathrm{J}}
-   \sum_{\sigma \in \Seas} \omega_\sigma \sum_{f \in F} B^{\mathrm{base}}_{\sigma f},
+   \sum_{\sigma \in \Quarters} \omega_\sigma \sum_{f \in F} B^{\mathrm{base}}_{\sigma f},
 \end{equation}
 a new variable $O \geq 0$ (t CO$_2$eq per year) is the offsets bought. The
 objective becomes
 \begin{equation}
-\min \quad \sum_{\sigma \in \Seas} \omega_\sigma
+\min \quad \sum_{\sigma \in \Quarters} \omega_\sigma
    \Bigl[ \sum_{a \in \Units} \left( c^{\mathrm{J}} \qJ_{\sigma a}
         + c^{\mathrm{S}} \qS_{\sigma a} \right)
         + \pi c^{\mathrm{J}} \sum_{r \in R_\sigma} u_r \Bigr]
@@ -425,19 +459,19 @@ objective becomes
 \end{equation}
 subject to the added cap
 \begin{equation}
-\sum_{\sigma \in \Seas} \omega_\sigma \sum_{a \in \Units}
+\sum_{\sigma \in \Quarters} \omega_\sigma \sum_{a \in \Units}
    \left( \varepsilon^{\mathrm{J}} \qJ_{\sigma a}
         + \varepsilon^{\mathrm{S}} \qS_{\sigma a} \right)
 \;-\; O \;\leq\; \alpha \, E^{\mathrm{tot}}
 \end{equation}
-The cap couples the seasons, so each stage is solved as one model over all four
-seasons instead of one model per season.
+The cap couples the quarters, so each stage is solved as one model over all four
+quarters instead of one model per quarter.
 
 \subsection{Case 2: EU ETS extended to all EU departures}
 
 Allowances are paid on the fossil jet fuel burned on every flight leaving an EU
 airport, including flights within the EU. SAF pays no allowances and there is no
-emission cap. For each season $\sigma \in \Seas$,
+emission cap. For each quarter $\sigma \in \Quarters$,
 \begin{equation}
 \min \quad \sum_{a \in \Units}
    \left( \left( c^{\mathrm{J}}
@@ -452,7 +486,7 @@ $\lambda > (c^{\mathrm{S}} - c^{\mathrm{J}}) / \varepsilon^{\mathrm{J}}
 
 \subsection{Case 3: SAF blending mandate}
 
-No cap and no allowances. For each season $\sigma \in \Seas$,
+No cap and no allowances. For each quarter $\sigma \in \Quarters$,
 \begin{align}
 \min \quad & \sum_{a \in \Units} \left( c^{\mathrm{J}} \qJ_{\sigma a}
    + c^{\mathrm{S}} \qS_{\sigma a} \right)
@@ -465,9 +499,9 @@ No cap and no allowances. For each season $\sigma \in \Seas$,
 \section{Monolithic and Two-Stage Baselines}
 
 The monolithic baseline is the slot-level model solved as one MIP over all four
-seasons, without Stage 1 and without the daily flight counts (time limit
+quarters, without Stage 1 and without the daily flight counts (time limit
 \MonoTimeLimit~s, MIP gap tolerance \MonoGapTol). The two-stage baseline solves
-each season separately: Stage 1 (time limit \StageOneTimeLimit~s, tolerance
+each quarter separately: Stage 1 (time limit \StageOneTimeLimit~s, tolerance
 \StageOneGapTol) and then Stage 2 (tolerance \StageTwoGapTol).
 
 \begin{table}[ht]
@@ -477,10 +511,10 @@ each season separately: Stage 1 (time limit \StageOneTimeLimit~s, tolerance
 unserved passenger penalty. $^{\dagger}$Stopped at the time limit.}
 \end{table}
 
-The two-stage sizes are summed over the four seasons; one season has
+The two-stage sizes are summed over the four quarters; one quarter has
 \StageOneRows\ constraints and \StageOneCols\ variables in Stage 1 and
 \StageTwoRows\ constraints and \StageTwoCols\ variables in Stage 2. Its LP
-relaxation value is the season-weighted Stage 1 LP, which bounds the slot-level
+relaxation value is the quarter-weighted Stage 1 LP, which bounds the slot-level
 model from below; the Stage 2 LPs have fixed daily counts and give no such bound.
 The LP gap is $(Z - Z_{\mathrm{LP}}) / Z$ with $Z$ the best solution of that
 method, and the final gap uses the best lower bound.
@@ -506,24 +540,12 @@ are solver noise.
 \begin{table}[ht]
 \centering
 \ResultsTable
-\caption{Annual results. Total emissions are from fuel burned, before offsets.}
 \end{table}
 
-\paragraph{Case 1 (CORSIA).} Avoiding a tonne of CO$_2$eq with SAF costs
-\SAFAbatement~\$, more than the offset price of \OffsetPrice~\$. The cap is met
-by buying \CaseOneOffsets~Mt of offsets for \CaseOneCost~M\$, so emissions from
-fuel do not fall.
 
-\paragraph{Case 2 (EU ETS).} The allowance price is below the SAF break-even of
-\BreakEven~\$/t, so no SAF is bought. Emissions of EU departures go from
-\EUEmisBefore\ to \EUEmisAfter~Mt and those of other departures from
-\OtherEmisBefore\ to \OtherEmisAfter~Mt, relative to the same model at a zero
-allowance price: fuel moves outside the scope of the ETS (carbon leakage). Total
-emissions change by \CaseTwoEmisChange\ against the baseline, at a compliance cost
-of \CaseTwoCost~M\$, of which \CaseTwoETS~M\$ is paid for allowances.
-
-\paragraph{Case 3 (SAF blending).} The mandate changes total emissions by
-\CaseThreeEmisChange\ for \CaseThreeCost~M\$, or \CaseThreePerTonne~\$ per tonne
-of CO$_2$eq avoided. It is the only case that lowers emissions from fuel.
+%----------------------------------------------------------------------------
+% Listed even though not yet cited; remove each key once it is cited in the text.
+\nocite{fageda2025,zheng2026,te2022assessment,te2022evading}
+\printbibliography[heading=bibintoc,title={Bibliography}]
 
 \end{document}

@@ -1,4 +1,4 @@
-season,origin,destination,day,passengers,source
+quarter,origin,destination,day,passengers,source
 Q1,AMS,BOM,0,231,dgca_2025
 Q1,AMS,BOM,1,231,dgca_2025
 Q1,AMS,BOM,2,231,dgca_2025

@@ -1,8 +1,8 @@
-"""Step 3 solve: one representative week per season on the 6-airport network.
+"""Step 3 solve: one representative week per quarter on the 6-airport network.
 
-Two time scales: demand per season and day (data/demand_daily.csv, project_step3_demand.py),
-flights per season and 2-hour slot. A day's demand must depart that day or is penalised as
-unserved. Each week is cyclic. The objective weights each week by the weeks in its season.
+Two time scales: demand per quarter and day (data/demand_daily.csv, project_step3_demand.py),
+flights per quarter and 2-hour slot. A day's demand must depart that day or is penalised as
+unserved. Each week is cyclic. The objective weights each week by the weeks in its quarter.
 """
 import csv
 import json
@@ -19,34 +19,34 @@ import project_step2_network as net  # must be imported before project_step1
 import project_step1 as ps
 import project_step2_solve as step2
 import matplotlib.pyplot as plt
-from project_step3_demand import DAYS_2025, OUT as DEMAND_CSV, SEASONS
+from project_step3_demand import DAYS_2025, OUT as DEMAND_CSV, QUARTERS
 
 SLOTS_PER_DAY = 12
 H = 7 * SLOTS_PER_DAY  # slots in a week; slot 0 is Monday 00:00 (single clock)
-WEEKS = {s: n / 7 for s, n in zip(SEASONS, DAYS_2025)}  # weight of each representative week
-FLEET = 600            # PLACEHOLDER, aircraft available in each season (loose)
+WEEKS = {s: n / 7 for s, n in zip(QUARTERS, DAYS_2025)}  # weight of each representative week
+FLEET = 600            # PLACEHOLDER, aircraft available in each quarter (loose)
 TIME_LIMIT = 1200      # seconds per run
 MIP_GAP = 0.005
 
 
 def read_demand():
-    """{(origin, destination, season, day): passengers}."""
+    """{(origin, destination, quarter, day): passengers}."""
     with DEMAND_CSV.open(encoding="utf-8") as fh:
-        return {(r["origin"], r["destination"], r["season"], int(r["day"])): int(r["passengers"])
+        return {(r["origin"], r["destination"], r["quarter"], int(r["day"])): int(r["passengers"])
                 for r in csv.DictReader(fh)}
 
 
-def solve(demand, itineraries, seasons=SEASONS, time_limit=TIME_LIMIT, log_file=None,
+def solve(demand, itineraries, quarters=QUARTERS, time_limit=TIME_LIMIT, log_file=None,
           daily=None, mip_gap=MIP_GAP, policy=None):
-    """daily: {(season, origin, destination, day): flights} to fix and place into slots.
+    """daily: {(quarter, origin, destination, day): flights} to fix and place into slots.
     policy: function (model, burn, y, u) that sets its own objective and tank constraint."""
-    demand = {r: v for r, v in demand.items() if r[2] in seasons}
+    demand = {r: v for r, v in demand.items() if r[2] in quarters}
     flights = [(a, b, t) for a, b in net.LEGS for t in range(H)]
     choices = {}  # (origin, destination, day of first departure) -> itineraries
     for i, it in enumerate(itineraries):
         choices.setdefault((it[0][0], it[-1][1], it[0][2] // SLOTS_PER_DAY), []).append(i)
     pairs = [(r, i) for r in demand for i in choices[r[0], r[1], r[3]]]
-    on_flight = {(s, f): [] for s in seasons for f in flights}
+    on_flight = {(s, f): [] for s in quarters for f in flights}
     for r, i in pairs:
         for f in itineraries[i]:
             on_flight[r[2], f].append((r, i))
@@ -60,7 +60,7 @@ def solve(demand, itineraries, seasons=SEASONS, time_limit=TIME_LIMIT, log_file=
     y ={(s, f): m.addVar(vtype=GRB.INTEGER, name=f"y[{s},{f}]") for s, f in on_flight}
     x = {p: m.addVar() for p in pairs}
     u = {r: m.addVar(name=f"u[{r}]") for r in demand}
-    n = m.addVars(seasons, list(net.AIRPORTS), range(H), name="n")
+    n = m.addVars(quarters, list(net.AIRPORTS), range(H), name="n")
     X = {key: quicksum(x[p] for p in on_flight[key]) for key in on_flight}
     burn = {(s, f): ps.F_B * net.DIST[f[:2]] * (ps.W_O * y[s, f] + ps.W_P * X[s, f])
             for s, f in on_flight}
@@ -82,7 +82,7 @@ def solve(demand, itineraries, seasons=SEASONS, time_limit=TIME_LIMIT, log_file=
     landing = {(k, t): [f for f in flights if f[1] == k and (f[2] + net.TAU[f[:2]]) % H == t]
                for k in net.AIRPORTS for t in range(H)}
     overnight = [f for f in flights if f[2] + net.TAU[f[:2]] > H]  # in the air at slot 0
-    for s in seasons:
+    for s in quarters:
         for k in net.AIRPORTS:
             for t in range(H):
                 dep = quicksum(y[s, f] for f in departing[k, t])
@@ -119,30 +119,30 @@ def solve(demand, itineraries, seasons=SEASONS, time_limit=TIME_LIMIT, log_file=
     return solver, yv, xv, uv
 
 
-def aircraft_needed(yv, season):
-    """Smallest fleet that can fly one season's weekly schedule."""
+def aircraft_needed(yv, quarter):
+    """Smallest fleet that can fly one quarter's weekly schedule."""
     # >= H: a flight landing exactly at slot 0 is not in the parked count below either
     total = sum(c for (s, f), c in yv.items()
-                if s == season and f[2] + net.TAU[f[:2]] >= H)
+                if s == quarter and f[2] + net.TAU[f[:2]] >= H)
     for k in net.AIRPORTS:
         stock, low = 0, 0
         for t in range(H):
             for (s, (a, b, dep)), count in yv.items():
-                if s != season:
+                if s != quarter:
                     continue
                 if b == k and (dep + net.TAU[a, b]) % H == t:
                     stock += count
                 if a == k and dep == t:
                     stock -= count
             low = min(low, stock)
-        assert stock == 0, f"{season} {k}: arrivals and departures differ"
+        assert stock == 0, f"{quarter} {k}: arrivals and departures differ"
         total -= low
     return total
 
 
 def summarize(demand, itineraries, solver, yv, xv, uv):
     """Check the solution, then report each representative week and the weighted year."""
-    seasons = sorted({r[2] for r in uv})
+    quarters = sorted({r[2] for r in uv})
     load, served = {}, dict(uv)
     for (r, i), v in xv.items():
         served[r] += v
@@ -152,9 +152,9 @@ def summarize(demand, itineraries, solver, yv, xv, uv):
     assert all(v <= ps.S * yv.get(key, 0) + 1e-4 for key, v in load.items()), "seats exceeded"
 
     weeks = {}
-    for s in seasons:
-        flown = {f: c for (season, f), c in yv.items() if season == s}
-        onboard = sum(v for (season, f), v in load.items() if season == s)
+    for s in quarters:
+        flown = {f: c for (quarter, f), c in yv.items() if quarter == s}
+        onboard = sum(v for (quarter, f), v in load.items() if quarter == s)
         weeks[s] = {
             "weight_weeks": WEEKS[s],
             "demand": sum(v for r, v in demand.items() if r[2] == s),
@@ -166,7 +166,7 @@ def summarize(demand, itineraries, solver, yv, xv, uv):
             "aircraft_needed": aircraft_needed(yv, s),
         }
         assert weeks[s]["aircraft_needed"] <= FLEET, "fleet exceeded"
-    annual = {key: sum(WEEKS[s] * weeks[s][key] for s in seasons)
+    annual = {key: sum(WEEKS[s] * weeks[s][key] for s in quarters)
               for key in ("demand", "unserved", "flights", "fuel_t")}
 
     od = {}  # annual passengers by origin-destination: [direct, one-stop]
