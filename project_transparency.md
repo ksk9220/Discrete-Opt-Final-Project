@@ -227,3 +227,62 @@ Results (annual, no ETS -> ETS 80 $/t):
 - SAF would be cheaper than jet fuel plus allowances only above 122.1 $/t CO2eq.
 - Gaps 0.011% and 0.021%.
 - `project_report.tex` not updated with this case.
+
+---
+
+## Back to one monolithic model, and a comparison of solution methods
+
+**Student's decisions:** discard the two-stage decomposition (commit `11da1fb` holds it) and accept a higher MIP gap; compare the monolithic model without cuts, with mixed-integer rounding (MIR) cuts, and Dantzig-Wolfe column generation on the baseline, with a 600 s limit.
+
+Written by Claude at the student's request:
+- `solve` in `project_step3_solve.py`: the slot model with MIR cuts per origin-day and per airport group; the solution is saved to `project_results/step3_solution.json`.
+- `project_step3_dw.py` (new) and `project_step3_ablation.py` (now the run without cuts).
+- The three case scripts, `project_report_values.py` and `project_report.tex` moved to the monolithic model.
+- `project_step3_daily.py` and `project_results/step3_daily_*` removed.
+
+Conventions chosen by Claude, open to the student's revision:
+- Dantzig-Wolfe: one block per quarter, origin and day; price-and-branch; the gap is measured against the LP bound.
+
+Baseline results (fuel plus unserved penalty, in t of fuel; 600 s each):
+
+| Method | Root LP | Best Z | Bound | Gap |
+|---|---|---|---|---|
+| No cuts | 1,402,153 | 1,424,733 | 1,403,578 | 1.48% |
+| MIR cuts | 1,410,914 | 1,425,791 | 1,411,604 | 0.995% |
+| Column generation | 1,408,793 | 1,439,496 | 1,408,793 | 2.13% |
+
+- Column generation stopped after one pricing round without adding a column.
+
+**Student's specification for the next policy runs:** Case 1 cap at 80% of `E_tot` (was 85%); Case 3 SAF share of 10% (was 5%). Claude changed the two constants.
+
+**Student's specification:** SAF price of 1,900 $/t (was 1,200 $/t), for all policy cases.
+
+**Student's decision:** the SAF mandate applies to EU departures only (AMS and CDG), as under ReFuelEU Aviation.
+
+Written by Claude at the student's request:
+- `project_case3_saf.py`: the mandate on EU departures, with routing changes reported as in Case 2.
+- `project_case1_corsia.py`: evaluates the baseline schedule instead of solving, because the cap adds the same price to every tonne of fuel and no SAF is bought.
+- `project_step3_solve.py`: time limit of 1,200 s for the baseline and policy cases; the method comparison stays at 600 s (`step3_mono_mir_cuts.log` holds its MIR run).
+- `project_report.tex` (Case 1, Case 3 and results text) and `project_report_values.py`.
+
+Not yet done: the policy cases have not been rerun (the Case 1 to 3 results still come from the two-stage baseline), report values are not regenerated and the PDF is not recompiled.
+
+### Results of the policy runs (MIR cuts, 1,200 s)
+
+| Run | Objective | Gap | Cost of compliance | Total emissions | SAF |
+|---|---|---|---|---|---|
+| Baseline | 1,419,810 t fuel | 0.57% | | 5.814 Mt | none |
+| Case 1: CORSIA, 80% cap | 1,011.3M$ | from baseline | 17.4M$ | 5.814 Mt before offsets | none |
+| Case 2: ETS 80 $/t | 1,096.8M$ | 0.72% | 102.9M$ | 5.816 Mt | none |
+| Case 3: SAF 10% of EU departures | 1,033.5M$ | 0.74% | 39.6M$ | 5.733 Mt | 32,045 t |
+
+- Emissions of EU departures fall from 1.819 Mt to 1.283 Mt (Case 2) and 1.224 Mt (Case 3), while other departures rise from 3.995 Mt to 4.533 Mt and 4.509 Mt: passengers connect through IST. The model has no cost or inconvenience for connecting and no hub capacity, so this shift is likely an upper estimate.
+- The computer slept during the baseline run: it had 1,134 s of solving, and its logged runtime of 11,919 s is wall-clock time. The report shows the 1,200 s limit.
+- Claude regenerated the report values and the PDF, and removed the logs left from the two-stage runs.
+
+### Comparison figures for CDG and AMS to DXB and IST
+
+- The student asked for the trip summary and itinerary mix plots for CDG and AMS (rows) to DXB and IST (columns), as 2 x 2 grids across the three cases.
+- Claude wrote `project_case_compare.py`, which builds `compare_trip_summary.png` and `compare_itinerary_mix.png` from the saved results without solving anything.
+- On the student's request, Claude added both figures with captions to the Results section of the report and recompiled the PDF.
+- The student then asked for the three case maps side by side and for the direct/one-stop figure to be removed from the report. Claude added `compare_map.png` (cropped, common line-width scale, without the summary text boxes) on a landscape page and took out the figure; `compare_itinerary_mix.png` is still generated.

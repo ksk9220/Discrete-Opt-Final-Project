@@ -8,6 +8,7 @@ import csv
 import json
 import sys
 from importlib.util import find_spec
+from itertools import combinations
 from math import ceil
 from pathlib import Path
 
@@ -25,8 +26,15 @@ SLOTS_PER_DAY = 12
 H = 7 * SLOTS_PER_DAY  # slots in a week; slot 0 is Monday 00:00 (single clock)
 WEEKS = {s: n / 7 for s, n in zip(QUARTERS, DAYS_2025)}  # weight of each representative week
 FLEET = 600            # PLACEHOLDER, aircraft available in each quarter (loose)
-TIME_LIMIT = 1200      # seconds per run
+TIME_LIMIT = 1200      # seconds per run, baseline and policy cases
+COMPARE_TIME_LIMIT = 600  # seconds per run in the comparison of solution methods
 MIP_GAP = 0.005
+CUTS = ("origin_day", "groups")  # valid inequality families of the model
+DAYS = range(7)
+DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+LHV = 45.0             # MJ/kg, fossil jet fuel and SAF
+EI_JET = 91.0          # g CO2eq/MJ, fossil jet fuel
+COLOR = {**ps.COLOR, "CDG": "#008300", "DXB": "#4a3aa7", "IST": "#e34948"}
 
 
 def read_demand():
@@ -36,10 +44,26 @@ def read_demand():
                 for r in csv.DictReader(fh)}
 
 
+def add_rounding(m, flights, demand, u, group, name):
+    """Flights that must carry `group`, rounded up: sum y + unserved / rho >= ceil(D / S)."""
+    total = sum(demand[r] for r in group)
+    if total == 0:
+        return
+    needed = ceil(total / ps.S)
+    rho = total - ps.S * (needed - 1)  # passengers on the last, partly filled aircraft
+    m.addConstr(quicksum(flights) + quicksum(u[r] for r in group) / rho >= needed, name)
+
+
+def emissions_t(fuel_t, intensity=EI_JET):
+    """Tonnes of CO2eq from tonnes of fuel with the given emission intensity (g CO2eq/MJ)."""
+    return fuel_t * LHV * intensity / 1000
+
+
 def solve(demand, itineraries, quarters=QUARTERS, time_limit=TIME_LIMIT, log_file=None,
-          daily=None, mip_gap=MIP_GAP, policy=None):
-    """daily: {(quarter, origin, destination, day): flights} to fix and place into slots.
-    policy: function (model, burn, y, u) that sets its own objective and tank constraint."""
+          mip_gap=MIP_GAP, policy=None, cuts=CUTS, start=None, extend=None):
+    """policy: function (model, burn, y, u) that sets its own objective and tank constraint.
+    cuts: valid inequality families to add. start: {(quarter, flight): aircraft}, MIP start.
+    extend: function (model, y, u, demand) that adds to the model before it is solved."""
     demand = {r: v for r, v in demand.items() if r[2] in quarters}
     flights = [(a, b, t) for a, b in net.LEGS for t in range(H)]
     choices = {}  # (origin, destination, day of first departure) -> itineraries
@@ -92,22 +116,28 @@ def solve(demand, itineraries, quarters=QUARTERS, time_limit=TIME_LIMIT, log_fil
         m.addConstr(quicksum(n[s, k, 0] for k in net.AIRPORTS)
                     + quicksum(y[s, f] for f in overnight) <= FLEET, f"fleet[{s}]")
 
-    # Valid inequality: rounded-up departures for the demand originating at k on one day
-    groups = {}
-    for r in demand:
-        groups.setdefault((r[2], r[0], r[3]), []).append(r)
-    for (s, k, day), group in groups.items():
-        total = sum(demand[r] for r in group)
-        if total == 0:
-            continue
-        needed = ceil(total / ps.S)
-        rho = total - ps.S * (needed - 1)  # passengers on the last, partly filled aircraft
-        slots = range(day * SLOTS_PER_DAY, (day + 1) * SLOTS_PER_DAY)
-        m.addConstr(quicksum(y[s, f] for t in slots for f in departing[k, t])
-                    + quicksum(u[r] for r in group) / rho >= needed, f"rounding[{s},{k},{day}]")
-    for (s, a, b, day), count in (daily or {}).items():
-        slots = range(day * SLOTS_PER_DAY, (day + 1) * SLOTS_PER_DAY)
-        m.addConstr(quicksum(y[s, (a, b, t)] for t in slots) == count, f"daily[{s},{a},{b},{day}]")
+    # Valid inequalities (mixed-integer rounding): flights that must carry a set of requests
+    if "origin_day" in cuts:  # departures from k on one day
+        groups = {}
+        for r in demand:
+            groups.setdefault((r[2], r[0], r[3]), []).append(r)
+        for (s, k, day), group in groups.items():
+            slots = range(day * SLOTS_PER_DAY, (day + 1) * SLOTS_PER_DAY)
+            add_rounding(m, [y[s, f] for t in slots for f in departing[k, t]], demand, u, group,
+                         f"rounding[{s},{k},{day}]")
+    if "groups" in cuts:  # departures from a set of airports during the week
+        for s in quarters:
+            for size in range(1, len(net.AIRPORTS)):
+                for K in combinations(net.AIRPORTS, size):
+                    add_rounding(m, [y[s, f] for f in flights if f[0] in K and f[1] not in K],
+                                 demand, u,
+                                 [r for r in demand if r[2] == s and r[0] in K and r[1] not in K],
+                                 f"group[{s},{','.join(K)}]")
+    if extend:
+        extend(m, y, u, demand)
+    if start:
+        for key, v in y.items():
+            v.Start = start.get(key, 0)
     m.optimize()
     if m.SolCount == 0:
         raise RuntimeError(f"No solution, Gurobi status {m.Status}")
@@ -115,7 +145,8 @@ def solve(demand, itineraries, quarters=QUARTERS, time_limit=TIME_LIMIT, log_fil
     yv = {key: round(v.X) for key, v in y.items() if v.X > 0.5}
     xv = {p: v.X for p, v in x.items() if v.X > 1e-6}
     uv = {r: max(v.X, 0.0) for r, v in u.items()}  # drop solver noise below zero
-    solver = {"status": m.Status, "mip_gap": m.MIPGap, "runtime_s": m.Runtime}
+    solver = {"status": m.Status, "mip_gap": m.MIPGap, "objective": m.ObjVal,
+              "bound": m.ObjBound, "runtime_s": m.Runtime}
     return solver, yv, xv, uv
 
 
@@ -269,6 +300,126 @@ def figures(demand, summary, yv, load, prefix="step3", map_title="Step 3 flights
         print(f"geopandas is not installed: {prefix}_map.png not updated")
 
 
+def aircraft_routes(yv, quarter):
+    """One (base, flights) route per aircraft for one quarter's week (first in, first out).
+
+    The model only counts aircraft, so this assignment is one of several possible. The base is
+    where the aircraft is on Monday 00:00, or where it lands if it is then in the air.
+    """
+    week = {f: c for (s, f), c in yv.items() if s == quarter}
+    departures, arrivals = {}, {}
+    for (a, b, t), count in sorted(week.items()):
+        departures.setdefault(t, []).extend([(a, b, t)] * count)
+        arrivals.setdefault((t + net.TAU[a, b]) % H, []).extend([b] * count)
+
+    start = {}  # aircraft each airport needs on the ground at slot 0
+    for k in net.AIRPORTS:
+        stock, low = 0, 0
+        for t in range(H):
+            stock += arrivals.get(t, []).count(k) - sum(f[0] == k for f in departures.get(t, []))
+            low = min(low, stock)
+        start[k] = -low
+
+    routes = []
+    queue = {k: [] for k in net.AIRPORTS}
+    for k, n in start.items():
+        for _ in range(n):
+            routes.append((k, []))
+            queue[k].append(routes[-1][1])
+    landing = {}  # slot -> [(airport, route)]
+    for (a, b, t), count in week.items():  # still flying from last week
+        if t + net.TAU[a, b] >= H:  # includes landing exactly at slot 0
+            for _ in range(count):
+                routes.append((b, []))
+                landing.setdefault(t + net.TAU[a, b] - H, []).append((b, routes[-1][1]))
+    for t in range(H):
+        for airport, route in landing.pop(t, []):
+            queue[airport].append(route)
+        for a, b, dep in departures.get(t, []):
+            route = queue[a].pop(0)
+            route.append((a, b, dep))
+            landing.setdefault(t + net.TAU[a, b], []).append((b, route))
+    return routes
+
+
+def plot_aircraft_timeline(yv, load, quarter="Q1", filename="step3_aircraft_timeline.png"):
+    """The week of the aircraft that flies the most legs, one row per day."""
+    base, route = max(aircraft_routes(yv, quarter), key=lambda r: len(r[1]))
+    fig, ax = plt.subplots(figsize=(20, 11), layout="constrained")
+    per_day, slot_h = SLOTS_PER_DAY, 24 / SLOTS_PER_DAY
+
+    def block(start, end, text, **style):
+        """Bar from slot start to end, split at midnight; the longest part is labelled."""
+        parts = []
+        while start < end:
+            day = start // per_day
+            stop = min(end, (day + 1) * per_day)
+            parts.append((stop - start, day, start - day * per_day))
+            start = stop
+        longest = max(parts, default=None)
+        for part in parts:
+            length, day, offset = part
+            if day >= len(DAYS):  # lands in the following week
+                continue
+            ax.barh(day, slot_h * length, left=slot_h * offset, height=0.7, edgecolor="white",
+                    linewidth=2, **style)
+            if part == longest or day == len(DAYS) - 1:
+                ax.text(slot_h * (offset + length / 2), day, text, ha="center", va="center",
+                        color=ps.INK if "label" in style else ps.MUTED, fontsize=9,
+                        bbox=dict(facecolor="white", edgecolor="none", pad=1.5)
+                        if "label" in style else None)
+
+    clock, here, seen = 0, base, set()
+    for a, b, t in route:
+        block(clock, t, f"{a}\n{slot_h * (t - clock):.0f} h", color=ps.GRID)
+        pax = load.get((quarter, (a, b, t)), 0) / yv[quarter, (a, b, t)]
+        block(t, t + net.TAU[a, b], f"{a}-{b}\n{pax:.0f} pax", color=COLOR[a],
+              label="_" if a in seen else f"flight from {a}")
+        seen.add(a)
+        clock, here = t + net.TAU[a, b], b
+    block(clock, H, f"{here}\n{slot_h * (H - clock):.0f} h", color=ps.GRID)
+
+    ax.set_xlim(0, 24)
+    ax.set_xticks(range(0, 25, 2))
+    ax.set_yticks(list(DAYS), DAY_NAMES)
+    ax.invert_yaxis()
+    ax.set_xlabel("Hour of day (single clock); grey = on the ground")
+    fig.suptitle(f"{quarter}: one aircraft's week, {len(route)} flights, starting at {base}")
+    ax.spines[["top", "right", "left"]].set_visible(False)
+    ax.tick_params(colors=ps.MUTED, left=False)
+    handles, labels = ax.get_legend_handles_labels()
+    unique = dict(zip(labels, handles))  # a split flight repeats its label
+    unique.pop("_", None)
+    ax.legend(unique.values(), unique.keys(), frameon=False, ncol=len(unique),
+              loc="lower center", bbox_to_anchor=(0.5, 1.0))
+    fig.savefig(ps.OUT / filename, dpi=150)
+    plt.close(fig)
+
+
+def solution_path():
+    return ps.OUT / "step3_solution.json"
+
+
+def save_solution(itineraries, solver, yv, xv, uv):
+    """The baseline schedule, so the policy cases can start from it and compare with it."""
+    data = {"solver": solver,
+            "y": [[s, *f, c] for (s, f), c in yv.items()],
+            "x": [[*r, itineraries[i], v] for (r, i), v in xv.items()],
+            "u": [[*r, v] for r, v in uv.items()]}
+    solution_path().write_text(json.dumps(data), encoding="utf-8")
+
+
+def load_solution(itineraries):
+    """solver, yv, xv, uv of the saved baseline."""
+    data = json.loads(solution_path().read_text(encoding="utf-8"))
+    index = {tuple(it): i for i, it in enumerate(itineraries)}
+    yv = {(s, (a, b, t)): c for s, a, b, t, c in data["y"]}
+    xv = {((a, b, s, day), index[tuple(map(tuple, legs))]): v
+          for a, b, s, day, legs, v in data["x"]}
+    uv = {(a, b, s, day): v for a, b, s, day, v in data["u"]}
+    return data["solver"], yv, xv, uv
+
+
 def main():
     demand = read_demand()
     itineraries = net.build_itineraries(horizon=H, cyclic=True)
@@ -287,9 +438,13 @@ def main():
         print("  year: " + ", ".join(f"{k} {v:,.0f}" for k, v in summary["annual"].items()))
         if name == "with_connections":
             plot_data = (demand, summary, yv, load)
+            save_solution(its, solver, yv, xv, uv)
+            results["fuel_Mt"] = summary["annual"]["fuel_t"] / 1e6
+            results["E_tot_MtCO2e"] = emissions_t(summary["annual"]["fuel_t"]) / 1e6
     # save before plotting, so a figure error cannot lose the solves
     (ps.OUT / "step3_results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     figures(*plot_data)
+    plot_aircraft_timeline(plot_data[2], plot_data[3])
 
 
 if __name__ == "__main__":

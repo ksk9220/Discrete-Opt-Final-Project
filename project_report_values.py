@@ -12,11 +12,9 @@ import re
 import project_step2_network  # noqa: F401  (must be imported before project_step1)
 import project_step1 as ps
 import project_step3_solve as s3
-import project_step3_daily as s3d
 from project_case1_corsia import CAPS, EI_SAF, OFFSET_PRICE, PENALTY, PRICE_JET, PRICE_SAF
 from project_case2_ets import BREAK_EVEN, ETS_PRICE
 from project_case3_saf import SAF_SHARE
-from project_step3_demand import QUARTERS
 
 TARGET = ps.OUT / "report_values.tex"
 NUMBER = r"([-+0-9.e]+)"
@@ -51,40 +49,37 @@ def parse_log(name):
     return solves
 
 
-def baselines():
-    """Size, LP relaxation and solution of the monolithic and two-stage baselines."""
-    (mono_log,) = parse_log("step3_with_connections.log")
-    mono_run = read_json("step3_results.json")["with_connections"]
-    mono = {**mono_log, "runtime": mono_run["runtime_s"],
-            "objective": mono_run["annual"]["fuel_t"] + ps.PI * mono_run["annual"]["unserved"]}
+def formulations():
+    """The baseline without valid inequalities, with them, and by column generation.
 
-    # per quarter: stage 1 LP relaxation, stage 1 MIP, stage 2 MIP
-    solves = parse_log("step3_daily_with_connections.log")
-    assert len(solves) == 3 * len(QUARTERS), "unexpected two-stage log layout"
-    lps, first, second = solves[0::3], solves[1::3], solves[2::3]
-    assert not any(r["mip"] for r in lps) and all(r["mip"] for r in first + second)
-    run = read_json("step3_daily_results.json")["with_connections"]
-    two = {key: sum(r[key] for r in first + second) for key in ("rows", "cols", "ints")}
-    two.update(lp=sum(s3.WEEKS[s] * r["lp"] for s, r in zip(QUARTERS, lps)),
-               objective=run["objective"], bound=run["bound"], runtime=run["runtime_s"],
-               timed_out=any(r["timed_out"] for r in first + second))
-    for model in (mono, two):
-        model["lp_gap"] = (model["objective"] - model["lp"]) / model["objective"]
-        model["gap"] = (model["objective"] - model["bound"]) / model["objective"]
-    stages = [{key: group[0][key] for key in ("rows", "cols", "ints")} for group in (first, second)]
-    return mono, two, stages
+    The LP gap of each is against the best solution that any of the three found.
+    """
+    runs = []
+    for name in ("step3_mono_no_cuts.log", "step3_mono_mir_cuts.log", "step3_dw.log"):
+        (run,) = parse_log(name)
+        runs.append(run)
+    # column generation: its own LP value bounds the slot model, the restricted MIP's bound does not
+    dw = read_json("step3_dw_results.json")
+    runs[-1].update({key: dw[key] for key in ("lp", "objective", "bound")},
+                    runtime=dw["runtime_s"])
+    best = min(run["objective"] for run in runs)
+    for run in runs:
+        run["lp_gap"] = (best - run["lp"]) / best
+        run["gap"] = (run["objective"] - run["bound"]) / run["objective"]
+    return runs
 
 
 def cases():
     """Fuel, SAF, emissions and cost of the baseline and the three policy cases."""
-    daily = read_json("step3_daily_results.json")
-    base = daily["with_connections"]
+    base = read_json("step3_results.json")["with_connections"]
     fuel = base["annual"]["fuel_t"]
     # the baseline objective is in tonnes of fuel; every tonne is jet fuel
     base_cost = PRICE_JET * base["objective"]
-    rows = [{"fuel_t": fuel, "saf_t": 0.0, "emissions_t": s3d.emissions_t(fuel), "offset_t": 0.0,
+    base_bound = PRICE_JET * base["bound"]
+    rows = [{"bound": base_bound, "fuel_t": fuel, "saf_t": 0.0, "emissions_t": s3.emissions_t(fuel), "offset_t": 0.0,
              "payment_usd": 0.0, "objective": base_cost, "flights": base["annual"]["flights"],
-             "unserved": base["annual"]["unserved"], "mip_gap": base["mip_gap"],
+             "unserved": base["annual"]["unserved"],
+             "mip_gap": (base["objective"] - base["bound"]) / base["objective"],
              "runtime_s": base["runtime_s"]}]
 
     corsia = read_json("case1_results.json")
@@ -93,21 +88,25 @@ def cases():
     case3 = read_json("case3_results.json")["mandate"]
     stale = "results do not match the script, re-run "
     assert abs(case1["cap_t"] / corsia["baseline"]["E_tot_t"] - CAPS[-1]) < 1e-9, stale + "case 1"
-    assert abs(corsia["baseline"]["E_tot_t"] / s3d.emissions_t(fuel) - 1) < 1e-3, stale + "case 1"
+    assert abs(corsia["baseline"]["E_tot_t"] / s3.emissions_t(fuel) - 1) < 1e-3, stale + "case 1"
     assert case2["ets_price"] == ETS_PRICE, stale + "case 2"
     assert case3["saf_mandate"] == SAF_SHARE, stale + "case 3"
 
     for run, offset, payment in ((case1, case1["offset_t"], case1["offset_cost_usd"]),
                                  (case2, 0.0, case2["ets_paid_usd"]),
                                  (case3, 0.0, 0.0)):
-        rows.append({"fuel_t": run["fuel_t"], "saf_t": max(run["saf_t"], 0.0),
+        rows.append({"bound": run["bound"], "fuel_t": run["fuel_t"], "saf_t": max(run["saf_t"], 0.0),
                      "emissions_t": run["emissions_t"], "offset_t": offset,
                      "payment_usd": payment, "objective": run["objective"],
                      "flights": run["annual"]["flights"], "unserved": run["annual"]["unserved"],
                      "mip_gap": run["mip_gap"], "runtime_s": run["runtime_s"]})
-    for row in rows:
+    for number, row in enumerate(rows):
         row["saf_share"] = row["saf_t"] / row["fuel_t"]
         row["compliance_usd"] = row["objective"] - base_cost
+        # the true difference of the two optima lies between these
+        # Case 1 (number 1) flies the baseline schedule, so its cost has no solver range
+        row["range"] = None if number == 1 else (row["bound"] - base_cost,
+                                                 row["objective"] - base_bound)
         row["fuel_change"] = row["fuel_t"] / rows[0]["fuel_t"] - 1
         row["emissions_change"] = row["emissions_t"] / rows[0]["emissions_t"] - 1
     return rows, case2, read_json("case2_results.json")["no_ets"]
@@ -131,6 +130,15 @@ def signed(value, digits=2):
     return text if text.startswith("-") or float(text[:-2]) == 0 else "+" + text
 
 
+def solve_time(seconds):
+    """A table cell. A run at the limit shows the limit: its clock also counts any sleep."""
+    if not seconds:
+        return "--"
+    if seconds >= s3.TIME_LIMIT:
+        return count(s3.TIME_LIMIT) + r"$^{\dagger}$"
+    return count(seconds)
+
+
 def table(header, lines):
     """A booktabs tabular; lines are (label, [cells])."""
     body = "\n".join(f"{label} & " + " & ".join(cells) + r" \\" for label, cells in lines)
@@ -140,23 +148,23 @@ def table(header, lines):
 
 
 def main():
-    mono, two, stages = baselines()
+    runs = formulations()
     rows, ets, no_ets = cases()
 
-    def both(fmt, key):
-        return [fmt(mono[key]), fmt(two[key])]
+    def each_run(fmt, key):
+        return [fmt(run[key]) for run in runs]
 
-    comparison = table(["", "Monolithic", "Two-stage"], [
-        ("Constraints", both(count, "rows")),
-        ("Variables", both(count, "cols")),
-        (r"\quad of which integer", both(count, "ints")),
-        ("LP relaxation value (t)", both(count, "lp")),
-        ("MIP gap of LP relaxation", both(percent, "lp_gap")),
+    comparison = table(["", "No cuts", "MIR cuts", "Column generation"], [
+        ("Constraints", each_run(count, "rows")),
+        ("Variables", each_run(count, "cols")),
+        (r"\quad of which integer", each_run(count, "ints")),
+        ("LP relaxation value (t)", each_run(count, "lp")),
+        ("LP gap", each_run(percent, "lp_gap")),
         ("Solution time (s)", [num(m["runtime"], 0) + (r"$^{\dagger}$" if m["timed_out"] else "")
-                               for m in (mono, two)]),
-        ("Optimal value $Z$ (t)", both(count, "objective")),
-        ("Best lower bound (t)", both(count, "bound")),
-        ("Final MIP gap", [percent(m["gap"], 3) for m in (mono, two)]),
+                               for m in runs]),
+        ("Best solution $Z$ (t)", each_run(count, "objective")),
+        ("Best lower bound (t)", each_run(count, "bound")),
+        ("Final MIP gap", [percent(m["gap"], 3) for m in runs]),
     ])
 
     def each(fmt, key, scale=1.0):
@@ -174,29 +182,27 @@ def main():
         (r"\textbf{Cost of compliance (M\$)}", each(lambda v: num(v, 1), "compliance_usd", 1e6)),
         (r"Flights", each(count, "flights")),
         (r"Unserved passengers", each(count, "unserved")),
+        (r"Compliance cost bounds (M\$)", ["--"] + [
+            "same schedule" if row["range"] is None else
+            "[" + ", ".join(num(end / 1e6, 1) for end in row["range"]) + "]"
+            for row in rows[1:]]),
         (r"MIP gap", each(lambda v: percent(v, 3), "mip_gap")),
-        (r"Solution time (s)", each(count, "runtime_s")),
+        (r"Solution time (s)", [solve_time(row["runtime_s"]) for row in rows]),
     ])
 
     base, case1, case2, case3 = rows
     macros = {
         "PriceJet": count(PRICE_JET), "PriceSAF": count(PRICE_SAF),
-        "EIJet": num(s3d.EI_JET, 0), "EISAF": num(EI_SAF, 0), "LHVFuel": num(s3d.LHV, 0),
-        "EmisJet": num(s3d.emissions_t(1), 3), "EmisSAF": num(s3d.emissions_t(1, EI_SAF), 3),
+        "EIJet": num(s3.EI_JET, 0), "EISAF": num(EI_SAF, 0), "LHVFuel": num(s3.LHV, 0),
+        "EmisJet": num(s3.emissions_t(1), 3), "EmisSAF": num(s3.emissions_t(1, EI_SAF), 3),
         "CapShare": percent(CAPS[-1], 0), "OffsetPrice": count(OFFSET_PRICE),
         "ETSPrice": count(ETS_PRICE), "SAFShare": percent(SAF_SHARE, 0),
         "PenaltyPax": count(ps.PI), "PenaltyUSD": count(PENALTY),
         "BreakEven": num(BREAK_EVEN, 1),
-        "MonoRows": count(mono["rows"]), "TwoRows": count(two["rows"]),
-        "StageOneRows": count(stages[0]["rows"]), "StageOneCols": count(stages[0]["cols"]),
-        "StageTwoRows": count(stages[1]["rows"]), "StageTwoCols": count(stages[1]["cols"]),
-        "SpeedUp": num(mono["runtime"] / two["runtime"], 0),
-        "ObjGain": percent(1 - two["objective"] / mono["objective"]),
-        "MonoTimeLimit": count(s3.TIME_LIMIT), "MonoGapTol": percent(s3.MIP_GAP, 1),
-        "StageOneTimeLimit": count(s3d.TIME_LIMIT), "StageOneGapTol": percent(s3d.MIP_GAP),
-        "StageTwoGapTol": percent(s3d.PLACE_GAP, 1),
+        "TimeLimit": count(s3.TIME_LIMIT),
+        "CompareTimeLimit": count(s3.COMPARE_TIME_LIMIT), "GapTol": percent(s3.MIP_GAP, 1),
         "SAFAbatement": num((PRICE_SAF - PRICE_JET)
-                            / (s3d.emissions_t(1) - s3d.emissions_t(1, EI_SAF)), 0),
+                            / (s3.emissions_t(1) - s3.emissions_t(1, EI_SAF)), 0),
         "BaseETot": num(base["emissions_t"] / 1e6, 3),
         "CaseOneOffsets": num(case1["offset_t"] / 1e6, 3),
         "CaseOneCost": num(case1["compliance_usd"] / 1e6, 1),

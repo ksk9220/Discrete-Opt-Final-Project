@@ -2,6 +2,8 @@
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs,tabularx,array}
+\usepackage{graphicx}
+\usepackage{float}
 % bibtex backend: TeXworks' pdfLaTeX+MakeIndex+BibTeX does not run biber.
 \usepackage[authordate,backend=bibtex]{biblatex-chicago}
 \addbibresource{references.bib}
@@ -12,12 +14,8 @@
 \newcommand{\cmin}{c^{\min}}
 \newcommand{\cmax}{c^{\max}}
 \newcommand{\Quarters}{\mathcal{S}}
-\newcommand{\xbar}{\bar{x}}
-\newcommand{\ubar}{\bar{u}}
-\newcommand{\Xbar}{\bar{X}}
 \newcommand{\qJ}{q^{\mathrm{J}}}
 \newcommand{\qS}{q^{\mathrm{S}}}
-\newcommand{\Units}{\mathcal{A}}
 % Numbers and tables; regenerate with: python project_report_values.py
 \input{project_results/report_values}
 
@@ -46,9 +44,9 @@ Sr & Policy  & Description & Coverage & Status \\
 Aviation is a cost-sensitive industry and any added compliance cost from the above policies affects the profitability of operations. This may prompt airlines and passengers alike to reconsider travel, use alternative travel routes to avoid compliance cost in one region (such as diverting layovers from EU hubs to nearby non-EU hubs) i.e. so called "carbon leakage". 
 
 \section{Related Work}
-Several studies have addressed the challenges of aviation under carbon emission constraints, including studying the effect of climate policies on travel demand, cost of air travel and airline profitability. Specifically there are very few studies that embed policy constraints within an optimization framework and jointly determine the flight scheduling and passenger assignment. Estimating the exact effect of such policies on aviation sector is a complicated exercise because it involves multi-agent interactions and inter-dependent decisions. However, in this project, I restrict my scope to a "central planner" and simplify the problem as follows. 
+Flight scheduling and passenger assignment is a well-studied problem on its own. However, few studies have addressed the challenges of aviation under carbon emission constraints, including studying the effect of climate policies on travel demand, cost of air travel and airline profitability. Specifically, I found very few studies that embed policy constraints within an optimization framework and jointly determine the flight scheduling and passenger assignment under these policies. Estimating the exact effect of such policies on aviation sector is a complicated exercise because it involves multi-agent interactions and inter-dependent decisions. However, in this project, I restrict my scope to a simplified problem as follows. 
 
-First, I develop a baseline model which optimizes flight scheduling and passenger assignment while serving trip demand between representative airports in North America, EU and Asia. Second, I embed policy constraints reflecting Carbon Offsetting (Case 1), Participation in ETS (Case 2) and SAF mandates (Case 3) into the baseline problem formulation. I then resolve the model and compare the flight scheduling, fuel use and emission reduction and the cost of compliance for each of these policies. Even though I have approached this problem from a top-down approach rather than the bottom-up approach common with transporation research, I find that my key takeaways are in good agreement with existing consensus on the effectiveness of these climate policies.
+First, I develop a baseline model which optimizes flight scheduling and passenger assignment while serving trip demand between representative airports in North America, EU and Asia. Second, I embed policy constraints reflecting Carbon Offsetting (Case 1), Participation in ETS (Case 2) and SAF mandates (Case 3) into the baseline problem formulation. I then resolve the model and compare the flight scheduling, fuel use and emission reduction and the cost of compliance for each of these policies. Even though I have approached this problem from a top-down approach rather than the bottom-up approach common with other studies, I find that my key takeaways are in good agreement with existing consensus on the effectiveness of these climate policies.
 
 \section{Data}
 
@@ -86,13 +84,6 @@ Assumed for $(k,k') \in \{(\text{DXB},\text{JFK}),\,(\text{JFK},\text{DXB})\}$:
 
 \section{Formulation}
 
-Two-stage formulation without CORSIA or EU ETS compliance. Stage 1 chooses the
-number of flights per leg and day; Stage 2 places these flights in time slots.
-Both stages are solved separately for each quarter.
-
-Choosing flights and passenger itineraries in a single (monolithic) model is
-related to the itinerary-based fleet assignment of \textcite{barnhart2002}.
-
 \desc
 
 \subsection{Sets}
@@ -108,7 +99,6 @@ $\Quarters$ & \{\text{Q1},\,\text{Q2},\,\text{Q3},\,\text{Q4}\} & Four calendar 
 $\Delta$ & \{0,1,\dots,6\} & \desc \\
 $T$ & \{0,1,\dots,H-1\},\quad H = 7\kappa = 84 & \desc \\
 $T_\delta$ & \{\kappa\delta,\dots,\kappa(\delta+1)-1\},\quad \kappa = 12 & \desc \\
-$P$ & \{(k,k',\delta) : (k,k') \in L,\; \delta \in \Delta\} & \desc \\
 $F$ & \{(k,k',t) : (k,k') \in L,\; t \in T\} & \desc \\
 $R$ & \{r = (k_r,k'_r,\sigma_r,\delta_r) : (k_r,k'_r) \in L,\;
       \sigma_r \in \Quarters,\; \delta_r \in \Delta\} & \desc \\
@@ -118,11 +108,9 @@ $R_\sigma$ & \{r \in R : \sigma_r = \sigma\} & \desc \\
 
 \medskip
 For a flight $f = (k,k',t) \in F$, let $o(f) = k$, $e(f) = k'$, $s(f) = t$,
-$\ell(f) = (k,k')$, arrival slot $a(f) = (s(f) + \tau_{\ell(f)}) \bmod H$ and
-daily flight $p(f) = (k,k',\lfloor t/\kappa \rfloor) \in P$. For a daily flight
-$p = (k,k',\delta) \in P$, let $o(p) = k$, $e(p) = k'$ and $\ell(p) = (k,k')$.
+$\ell(f) = (k,k')$ and arrival slot $a(f) = (s(f) + \tau_{\ell(f)}) \bmod H$.
 
-\subsubsection*{Slot itineraries}
+\subsubsection*{Itineraries}
 
 \begin{align}
 I^{1} &= \{(f) : f \in F\} \\
@@ -145,154 +133,43 @@ I_f &= \{ i \in I : f \in i \} && \forall f \in F
 \end{align}
 \desc
 
-\subsubsection*{Daily itineraries}
-
-\begin{align}
-J &= \bigl\{ (p(f))_{f \in i} : i \in I \bigr\} \\
-J_r &= \bigl\{ j \in J :\; o(j_{\text{first}}) = k_r,\;
-       e(j_{\text{last}}) = k'_r,\;
-       j_{\text{first}} \text{ on day } \delta_r \bigr\}
-       && \forall r \in R \\
-J_p &= \{ j \in J : p \in j \} && \forall p \in P
-\end{align}
-\desc
-
 \subsection{Parameters}
 
 \noindent
-\begin{tabularx}{\textwidth}{@{}lY@{}}
+\begin{tabularx}{\textwidth}{@{}lY@{\qquad}lY@{}}
 \toprule
-Symbol & Description \\
+Symbol & Description & Symbol & Description \\
 \midrule
-$D_r$ & \desc \\
-$A_{kk'\sigma}$ & \desc \\
-$g^{A}_{kk'\sigma}$ & \desc \\
-$g_\sigma = (90,\,91,\,92,\,92)$ & \desc \\
-$\omega_\sigma = g_\sigma / 7$ & \desc \\
-$\phi_\delta = (1,\,1,\,1,\,1,\,1,\,1.2,\,1.2)$ & \desc \\
-$d_\ell$ & \desc \\
-$v$ & \desc \\
-$h$ & \desc \\
-$\tau_\ell = \left\lceil d_\ell / (v\,h) \right\rceil$ & \desc \\
-$\cmin,\ \cmax$ & \desc \\
-$S$ & \desc \\
-$w_o$ & \desc \\
-$w_p$ & \desc \\
-$f_b$ & \desc \\
-$Q$ & \desc \\
-$m$ & \desc \\
-$\Phi$ & \desc \\
-$\pi$ & \desc \\
+$D_r$ & \desc & $\cmin,\ \cmax$ & \desc \\
+$A_{kk'\sigma}$ & \desc & $S$ & \desc \\
+$g^{A}_{kk'\sigma}$ & \desc & $w_o$ & \desc \\
+$g_\sigma = (90,\,91,\,92,\,92)$ & \desc & $w_p$ & \desc \\
+$\omega_\sigma = g_\sigma / 7$ & \desc & $f_b$ & \desc \\
+$\phi_\delta = (1,\,1,\,1,\,1,\,1,\,1.2,\,1.2)$ & \desc & $Q$ & \desc \\
+$d_\ell$ & \desc & $m$ & \desc \\
+$v$ & \desc & $\Phi$ & \desc \\
+$h$ & \desc & $\pi$ & \desc \\
+$\tau_\ell = \left\lceil d_\ell / (v\,h) \right\rceil$ & \desc & & \\
 \bottomrule
 \end{tabularx}
 
 
 %----------------------------------------------------------------------------
-\subsection{Stage 1: Daily Flight Plan}
+\subsection{Model}
 
-Solved for each quarter $\sigma \in \Quarters$.
-
-\subsubsection*{Decision variables}
-
-\noindent
-\begin{tabularx}{\textwidth}{@{}>{$}l<{$}>{$}l<{$}Y@{}}
-\toprule
-\text{Variable} & \text{Domain} & Description \\
-\midrule
-z_{\sigma p} & \mathbb{Z}_{\geq 0},\quad p \in P & \desc \\
-\xbar_{r,j} & \mathbb{R}_{\geq 0},\quad r \in R_\sigma,\; j \in J_r & \desc \\
-\ubar_r & \mathbb{R}_{\geq 0},\quad r \in R_\sigma & \desc \\
-\bottomrule
-\end{tabularx}
-
-\medskip
-Passengers on board daily flight $p$:
-\begin{equation}
-\Xbar_{\sigma p} = \sum_{r \in R_\sigma} \; \sum_{j \in J_r \cap J_p} \xbar_{r,j}
-\qquad \forall p \in P
-\end{equation}
-\desc
-
-\subsubsection*{Objective function}
-
-\begin{equation}
-Z^{1}_{\sigma} = \min \quad
-   \sum_{p \in P} f_b \, d_{\ell(p)}
-   \left( w_o \, z_{\sigma p} + w_p \, \Xbar_{\sigma p} \right)
-   \;+\; \pi \sum_{r \in R_\sigma} \ubar_r
-\end{equation}
-\desc
-
-\subsubsection*{Demand}
-\begin{equation}
-\sum_{j \in J_r} \xbar_{r,j} + \ubar_r = D_r \qquad \forall r \in R_\sigma
-\end{equation}
-\desc
-
-\subsubsection*{Seat capacity}
-\begin{equation}
-\Xbar_{\sigma p} \leq S \, z_{\sigma p} \qquad \forall p \in P
-\end{equation}
-\desc
-
-\subsubsection*{Weekly aircraft balance}
-\begin{equation}
-\sum_{p \in P:\; o(p) = k} z_{\sigma p} = \sum_{p \in P:\; e(p) = k} z_{\sigma p}
-\qquad \forall k \in K
-\end{equation}
-\desc
-
-\subsubsection*{Valid inequality: origin and day}
-
-For $k \in K$ and $\delta \in \Delta$:
-\begin{align}
-R_{\sigma k\delta} &= \{ r \in R_\sigma : k_r = k,\; \delta_r = \delta \}, &
-D_{\sigma k\delta} &= \sum_{r \in R_{\sigma k\delta}} D_r, \nonumber \\
-\eta_{\sigma k\delta} &= \left\lceil D_{\sigma k\delta} / S \right\rceil, &
-\rho_{\sigma k\delta} &= D_{\sigma k\delta} - S \, (\eta_{\sigma k\delta} - 1)
-\end{align}
-\begin{equation}
-\sum_{k' \in K \setminus \{k\}} z_{\sigma (k,k',\delta)}
-\;+\; \frac{1}{\rho_{\sigma k\delta}} \sum_{r \in R_{\sigma k\delta}} \ubar_r
-\;\geq\; \eta_{\sigma k\delta}
-\qquad \forall k \in K,\; \delta \in \Delta : D_{\sigma k\delta} > 0
-\end{equation}
-\desc
-
-\subsubsection*{Valid inequality: airport groups}
-
-For $U \subset K$ with $U \neq \emptyset$:
-\begin{align}
-R_{\sigma U} &= \{ r \in R_\sigma : k_r \in U,\; k'_r \notin U \}, &
-D_{\sigma U} &= \sum_{r \in R_{\sigma U}} D_r, \nonumber \\
-\eta_{\sigma U} &= \left\lceil D_{\sigma U} / S \right\rceil, &
-\rho_{\sigma U} &= D_{\sigma U} - S \, (\eta_{\sigma U} - 1)
-\end{align}
-\begin{equation}
-\sum_{p \in P:\; o(p) \in U,\; e(p) \notin U} z_{\sigma p}
-\;+\; \frac{1}{\rho_{\sigma U}} \sum_{r \in R_{\sigma U}} \ubar_r
-\;\geq\; \eta_{\sigma U}
-\qquad \forall U \subset K : U \neq \emptyset,\; D_{\sigma U} > 0
-\end{equation}
-\desc
-
-%----------------------------------------------------------------------------
-\subsection{Stage 2: Slot Schedule}
-
-Solved for each quarter $\sigma \in \Quarters$, with $z^{*}_{\sigma p}$ the daily
-flight counts from Stage 1.
+The constraints hold for every quarter $\sigma \in \Quarters$.
 
 \subsubsection*{Decision variables}
 
 \noindent
-\begin{tabularx}{\textwidth}{@{}>{$}l<{$}>{$}l<{$}Y@{}}
+\begin{tabularx}{\textwidth}{@{}>{$}l<{$}Y@{\qquad}>{$}l<{$}Y@{}}
 \toprule
-\text{Variable} & \text{Domain} & Description \\
+\text{Symbol} & Description & \text{Symbol} & Description \\
 \midrule
-y_{\sigma f} & \mathbb{Z}_{\geq 0},\quad f \in F & \desc \\
-x_{r,i} & \mathbb{R}_{\geq 0},\quad r \in R_\sigma,\; i \in I_r & \desc \\
-u_r & \mathbb{R}_{\geq 0},\quad r \in R_\sigma & \desc \\
-n_{\sigma kt} & \mathbb{R}_{\geq 0},\quad k \in K,\; t \in T & \desc \\
+y_{\sigma f} & $\mathbb{Z}_{\geq 0}$, $f \in F$. \desc &
+u_r & $\mathbb{R}_{\geq 0}$, $r \in R_\sigma$. \desc \\
+x_{r,i} & $\mathbb{R}_{\geq 0}$, $r \in R_\sigma$, $i \in I_r$. \desc &
+n_{\sigma kt} & $\mathbb{R}_{\geq 0}$, $k \in K$, $t \in T$. \desc \\
 \bottomrule
 \end{tabularx}
 
@@ -310,15 +187,8 @@ B_{\sigma f} &= f_b \, d_{\ell(f)}
 \subsubsection*{Objective function}
 
 \begin{equation}
-Z^{2}_{\sigma} = \min \quad
-   \sum_{f \in F} B_{\sigma f} \;+\; \pi \sum_{r \in R_\sigma} u_r
-\end{equation}
-\desc
-
-\subsubsection*{Daily flight counts}
-\begin{equation}
-\sum_{t \in T_\delta} y_{\sigma (k,k',t)} = z^{*}_{\sigma (k,k',\delta)}
-\qquad \forall (k,k',\delta) \in P
+Z = \min \quad \sum_{\sigma \in \Quarters} \omega_\sigma
+   \Bigl( \sum_{f \in F} B_{\sigma f} \;+\; \pi \sum_{r \in R_\sigma} u_r \Bigr)
 \end{equation}
 \desc
 
@@ -356,67 +226,24 @@ n_{\sigma k,(t+1) \bmod H} = n_{\sigma kt}
 \end{equation}
 \desc
 
-\subsubsection*{Fleet size}
-
-Flights in the air at the start of the week:
-$F^{+} = \{ f \in F : s(f) + \tau_{\ell(f)} > H \}$.
-\begin{equation}
-\sum_{k \in K} n_{\sigma k 0} + \sum_{f \in F^{+}} y_{\sigma f} \leq \Phi
-\end{equation}
-\desc
-
-\subsubsection*{Valid inequality: origin and day}
-\begin{equation}
-\sum_{\substack{f \in F:\; o(f) = k,\\ s(f) \in T_\delta}} y_{\sigma f}
-\;+\; \frac{1}{\rho_{\sigma k\delta}} \sum_{r \in R_{\sigma k\delta}} u_r
-\;\geq\; \eta_{\sigma k\delta}
-\qquad \forall k \in K,\; \delta \in \Delta : D_{\sigma k\delta} > 0
-\end{equation}
-\desc
-
-%----------------------------------------------------------------------------
-\subsection{Annual Objective and Bound}
-
-With $\underline{Z}^{1}_{\sigma}$ the best lower bound from Stage 1, $Z^{*}$ the
-optimal annual value of the slot-level model without the daily flight counts,
-and $Z$ the annual value of the Stage 2 schedules:
-\begin{align}
-Z &= \sum_{\sigma \in \Quarters} \omega_\sigma Z^{2}_{\sigma} \\
-\mathrm{LB} &= \sum_{\sigma \in \Quarters} \omega_\sigma \underline{Z}^{1}_{\sigma}
-   \;\leq\; Z^{*} \;\leq\; Z \\
-\text{gap} &= \frac{Z - \mathrm{LB}}{Z}
-\end{align}
-\desc
-
 %----------------------------------------------------------------------------
 \section{Policy Cases}
 
 Each case keeps the sets, demand, capacity, balance, availability, fleet and
-valid inequalities of the two-stage baseline. It adds fuel purchases, replaces
-the objective (in dollars instead of tonnes of fuel) and adds its policy, in both
-stages.
+valid inequalities of the baseline. It adds fuel purchases, replaces the
+objective (in dollars instead of tonnes of fuel) and adds its policy.
 
 \subsection{Common changes: fuel purchases}
 
-To write both stages at once, let $a \in \Units$ be a daily flight in Stage 1
-($\Units = P$, $y_{\sigma a} = z_{\sigma p}$) and a slot flight in Stage 2
-($\Units = F$, $y_{\sigma a} = y_{\sigma f}$), and let $B_{\sigma a}$ be the fuel
-burned,
-\begin{equation}
-B_{\sigma a} = f_b \, d_{\ell(a)}
-   \left( w_o \, y_{\sigma a} + w_p \, X_{\sigma a} \right),
-\end{equation}
-with $X_{\sigma a} = \Xbar_{\sigma p}$ and unserved passengers $u_r = \ubar_r$ in
-Stage 1. New variables $\qJ_{\sigma a}, \qS_{\sigma a} \geq 0$ are the tonnes of
+New variables $\qJ_{\sigma f}, \qS_{\sigma f} \geq 0$ are the tonnes of
 fossil jet fuel and SAF bought:
 \begin{align}
-\qJ_{\sigma a} + \qS_{\sigma a} &= B_{\sigma a}
-   && \forall a \in \Units \\
-(1 + m) \left( \qJ_{\sigma a} + \qS_{\sigma a} \right) &\leq Q \, y_{\sigma a}
-   && \forall a \in \Units
+\qJ_{\sigma f} + \qS_{\sigma f} &= B_{\sigma f}
+   && \forall f \in F \\
+(1 + m) \left( \qJ_{\sigma f} + \qS_{\sigma f} \right) &\leq Q \, y_{\sigma f}
+   && \forall f \in F
 \end{align}
-The second constraint replaces the baseline fuel tank capacity and also applies
-in Stage 1. Fuel prices are the same at every airport, so only SAF totals are
+The second constraint replaces the baseline fuel tank capacity. Fuel prices are the same at every airport, so only SAF totals are
 meaningful, not their split across flights. The emission per tonne of fuel is
 $\varepsilon = \mathrm{LHV} \cdot e / 1000$.
 
@@ -434,8 +261,8 @@ e^{\mathrm{J}},\, e^{\mathrm{S}} & \EIJet,\ \EISAF\ g/MJ & CO$_2$eq emission int
 \alpha & \CapShare & Case 1: cap as a share of baseline emissions \\
 c^{\mathrm{O}} & \OffsetPrice\ \$/t & Case 1: offset price per t CO$_2$eq \\
 \lambda & \ETSPrice\ \$/t & Case 2: ETS allowance price per t CO$_2$eq \\
-K^{\mathrm{EU}} & $\{\mathrm{AMS}, \mathrm{CDG}\}$ & Case 2: EU airports \\
-\beta & \SAFShare & Case 3: minimum SAF share of fuel \\
+K^{\mathrm{EU}} & $\{\mathrm{AMS}, \mathrm{CDG}\}$ & Cases 2 and 3: EU airports \\
+\beta & \SAFShare & Case 3: minimum SAF share of EU departure fuel \\
 \bottomrule
 \end{tabularx}
 
@@ -452,100 +279,173 @@ a new variable $O \geq 0$ (t CO$_2$eq per year) is the offsets bought. The
 objective becomes
 \begin{equation}
 \min \quad \sum_{\sigma \in \Quarters} \omega_\sigma
-   \Bigl[ \sum_{a \in \Units} \left( c^{\mathrm{J}} \qJ_{\sigma a}
-        + c^{\mathrm{S}} \qS_{\sigma a} \right)
+   \Bigl[ \sum_{f \in F} \left( c^{\mathrm{J}} \qJ_{\sigma f}
+        + c^{\mathrm{S}} \qS_{\sigma f} \right)
         + \pi c^{\mathrm{J}} \sum_{r \in R_\sigma} u_r \Bigr]
    \;+\; c^{\mathrm{O}} \, O
 \end{equation}
 subject to the added cap
 \begin{equation}
-\sum_{\sigma \in \Quarters} \omega_\sigma \sum_{a \in \Units}
-   \left( \varepsilon^{\mathrm{J}} \qJ_{\sigma a}
-        + \varepsilon^{\mathrm{S}} \qS_{\sigma a} \right)
+\sum_{\sigma \in \Quarters} \omega_\sigma \sum_{f \in F}
+   \left( \varepsilon^{\mathrm{J}} \qJ_{\sigma f}
+        + \varepsilon^{\mathrm{S}} \qS_{\sigma f} \right)
 \;-\; O \;\leq\; \alpha \, E^{\mathrm{tot}}
 \end{equation}
-The cap couples the quarters, so each stage is solved as one model over all four
-quarters instead of one model per quarter.
+The cap couples the quarters.
+
+Every tonne of fuel emits the same, and an offset costs less than the SAF that
+would avoid the same tonne of CO$_2$eq (\SAFAbatement\ \$/t). A binding cap
+therefore buys no SAF and adds $c^{\mathrm{O}} \varepsilon^{\mathrm{J}}$ to the
+price of every tonne of fuel. The optimal schedule is the baseline one, so this
+case is evaluated on the baseline solution instead of being solved again.
 
 \subsection{Case 2: EU ETS extended to all EU departures}
 
 Allowances are paid on the fossil jet fuel burned on every flight leaving an EU
 airport, including flights within the EU. SAF pays no allowances and there is no
-emission cap. For each quarter $\sigma \in \Quarters$,
+emission cap. The objective is
 \begin{equation}
-\min \quad \sum_{a \in \Units}
+\min \quad \sum_{\sigma \in \Quarters} \omega_\sigma \Bigl[ \sum_{f \in F}
    \left( \left( c^{\mathrm{J}}
-      + \lambda \, \varepsilon^{\mathrm{J}} \, \mathbf{1}[\,o(a) \in K^{\mathrm{EU}}] \right)
-      \qJ_{\sigma a}
-      + c^{\mathrm{S}} \qS_{\sigma a} \right)
-   \;+\; \pi c^{\mathrm{J}} \sum_{r \in R_\sigma} u_r
+      + \lambda \, \varepsilon^{\mathrm{J}} \, \mathbf{1}[\,o(f) \in K^{\mathrm{EU}}] \right)
+      \qJ_{\sigma f}
+      + c^{\mathrm{S}} \qS_{\sigma f} \right)
+   \;+\; \pi c^{\mathrm{J}} \sum_{r \in R_\sigma} u_r \Bigr]
 \end{equation}
-SAF is cheaper than jet fuel plus allowances only if
-$\lambda > (c^{\mathrm{S}} - c^{\mathrm{J}}) / \varepsilon^{\mathrm{J}}
-= \BreakEven$ \$/t.
 
 \subsection{Case 3: SAF blending mandate}
 
-No cap and no allowances. For each quarter $\sigma \in \Quarters$,
+No cap and no allowances. As under ReFuelEU Aviation, the mandate covers fuel
+supplied at EU airports, so it applies to the flights leaving
+$K^{\mathrm{EU}}$, with $F^{\mathrm{EU}} = \{ f \in F : o(f) \in K^{\mathrm{EU}} \}$.
+The share $\beta = \SAFShare$ is a scenario value.
 \begin{align}
-\min \quad & \sum_{a \in \Units} \left( c^{\mathrm{J}} \qJ_{\sigma a}
-   + c^{\mathrm{S}} \qS_{\sigma a} \right)
-   + \pi c^{\mathrm{J}} \sum_{r \in R_\sigma} u_r \\
-\text{s.t.} \quad & \sum_{a \in \Units} \qS_{\sigma a} \geq \beta
-   \sum_{a \in \Units} \left( \qJ_{\sigma a} + \qS_{\sigma a} \right)
+\min \quad & \sum_{\sigma \in \Quarters} \omega_\sigma \Bigl[ \sum_{f \in F}
+   \left( c^{\mathrm{J}} \qJ_{\sigma f} + c^{\mathrm{S}} \qS_{\sigma f} \right)
+   + \pi c^{\mathrm{J}} \sum_{r \in R_\sigma} u_r \Bigr] \\
+\text{s.t.} \quad & \sum_{f \in F^{\mathrm{EU}}} \qS_{\sigma f} \geq \beta
+   \sum_{f \in F^{\mathrm{EU}}} \left( \qJ_{\sigma f} + \qS_{\sigma f} \right)
+   \qquad \forall \sigma \in \Quarters
 \end{align}
 
 %----------------------------------------------------------------------------
-\section{Monolithic and Two-Stage Baselines}
+\section{Methodology}
 
-The monolithic baseline is the slot-level model solved as one MIP over all four
-quarters, without Stage 1 and without the daily flight counts (time limit
-\MonoTimeLimit~s, MIP gap tolerance \MonoGapTol). The two-stage baseline solves
-each quarter separately: Stage 1 (time limit \StageOneTimeLimit~s, tolerance
-\StageOneGapTol) and then Stage 2 (tolerance \StageTwoGapTol).
+\subsection{Valid inequalities: mixed-integer rounding}
 
-\begin{table}[ht]
+\begin{equation}
+\sum_{r \in R'} \frac{u_r}{S} \;\geq\; \frac{\rho}{S}
+   \Bigl( \eta - \sum_{f \in F'} y_{\sigma f} \Bigr)
+\quad \Longleftrightarrow \quad
+\sum_{f \in F'} y_{\sigma f} + \frac{1}{\rho} \sum_{r \in R'} u_r \;\geq\; \eta .
+\end{equation}
+\desc
+
+\subsubsection*{Valid inequality: origin and day}
+
+\begin{equation}
+\sum_{\substack{f \in F:\; o(f) = k,\\ s(f) \in T_\delta}} y_{\sigma f}
+\;+\; \frac{1}{\rho_{\sigma k\delta}} \sum_{r \in R_{\sigma k\delta}} u_r
+\;\geq\; \eta_{\sigma k\delta}
+\qquad \forall \sigma \in \Quarters,\; k \in K,\; \delta \in \Delta : D_{\sigma k\delta} > 0
+\end{equation}
+\desc
+
+\subsubsection*{Valid inequality: airport groups}
+
+\begin{equation}
+\sum_{\substack{f \in F:\; o(f) \in U,\\ e(f) \notin U}} y_{\sigma f}
+\;+\; \frac{1}{\rho_{\sigma U}} \sum_{r \in R_{\sigma U}} u_r
+\;\geq\; \eta_{\sigma U}
+\qquad \forall \sigma \in \Quarters,\; \emptyset \neq U \subsetneq K : D_{\sigma U} > 0
+\end{equation}
+\desc
+
+\subsection{Dantzig--Wolfe reformulation and column generation}
+
+A column $q \in Q_b$ is a number of departures
+$Y_q \in \mathbb{Z}_{\geq 0}$ and unserved passengers $0 \leq u_{rq} \leq D_r$
+with $S \, Y_q + \sum_{r \in R_b} u_{rq} \geq D_b$. The master problem is the
+model without valid inequalities, with $\lambda_q \geq 0$ and, for every block,
+\begin{align}
+\sum_{f \in F_b} y_{\sigma f} &\geq \sum_{q \in Q_b} Y_q \lambda_q
+   && (\pi_b \geq 0) \\
+u_r &= \sum_{q \in Q_b} u_{rq} \lambda_q && \forall r \in R_b \quad (\alpha_r) \\
+\sum_{q \in Q_b} \lambda_q &= 1 && (\beta_b)
+\end{align}
+The pricing problem of block $b$ finds a column of negative reduced cost,
+\begin{equation}
+\min \quad \pi_b Y + \sum_{r \in R_b} \alpha_r u_r - \beta_b
+\quad \text{s.t.} \quad S \, Y + \sum_{r \in R_b} u_r \geq D_b,\;
+Y \in \mathbb{Z}_{\geq 0},\; 0 \leq u_r \leq D_r,
+\end{equation}
+solved by trying every $Y \leq \lceil D_b / S \rceil$ and filling the remaining
+passengers into $u_r$ in order of $\alpha_r$. Columns are generated for the LP
+relaxation; the MIP with integer $y$ is then solved over those columns only. The
+lower bound reported is the LP value, because the bound of the restricted MIP
+does not hold for the full model.
+
+\desc
+
+\subsection{Comparison}
+
+\begin{table}[H]
 \centering
 \ComparisonTable
-\caption{Baseline comparison. Objective values are annual tonnes of fuel plus the
-unserved passenger penalty. $^{\dagger}$Stopped at the time limit.}
+\caption{Baseline by three methods. Objective values are
+annual tonnes of fuel plus the unserved passenger penalty. The LP gap is
+$(Z^{\mathrm{best}} - Z_{\mathrm{LP}}) / Z^{\mathrm{best}}$, with
+$Z^{\mathrm{best}}$ the best solution of the three runs. $^{\dagger}$Stopped at
+the time limit.}
 \end{table}
 
-The two-stage sizes are summed over the four quarters; one quarter has
-\StageOneRows\ constraints and \StageOneCols\ variables in Stage 1 and
-\StageTwoRows\ constraints and \StageTwoCols\ variables in Stage 2. Its LP
-relaxation value is the quarter-weighted Stage 1 LP, which bounds the slot-level
-model from below; the Stage 2 LPs have fixed daily counts and give no such bound.
-The LP gap is $(Z - Z_{\mathrm{LP}}) / Z$ with $Z$ the best solution of that
-method, and the final gap uses the best lower bound.
-
-The two-stage method is larger in total but its largest model is much smaller. It
-is about \SpeedUp\ times faster, and its solution is \ObjGain\ lower than the best
-one the monolithic model found. Its LP bound is also tighter; Stage 1 has the
-airport group inequalities, which the monolithic model does not.
+\desc
 
 %----------------------------------------------------------------------------
-\section{Results}
+\section{Computational Results}
 
-The baseline is the two-stage model; cases 1--3 are CORSIA, EU ETS and SAF
-blending. The baseline considers fuel only, so its objective in dollars is
-$c^{\mathrm{J}} Z$, and the cost of compliance of case $n$ is
-\begin{equation}
-C_n = Z^{\$}_n - c^{\mathrm{J}} Z
-\end{equation}
-where $Z^{\$}_n$ is the annual objective of the case: fuel, offsets or
-allowances, and any unserved passenger penalty. Differences within the MIP gaps
-are solver noise.
+\begin{figure}[H]
+\centering
+\begin{minipage}[b]{0.5\textwidth}
+\centering
+\includegraphics[width=\linewidth]{project_results/compare_trip_summary}
+
+(a)
+\end{minipage}\hfill
+\begin{minipage}[b]{0.5\textwidth}
+\centering
+\includegraphics[width=\linewidth]{project_results/case3_aircraft_timeline}
+
+(b)
+\end{minipage}
+\caption{(a) Annual origin-destination demand, passengers on board and vacant
+seats on the flights from CDG and AMS (rows) to DXB and IST (columns).
+Passengers on board include those connecting. Case 1 flies the baseline
+schedule. (b) Sample one week optimized trip timeline for an aircraft.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{project_results/compare_map}
+\caption{Flights flown in a year in the three cases. Line width shows the
+passengers on board in each direction, on a common scale. Case 1 flies the
+baseline schedule.}
+\end{figure}
+
 
 \begin{table}[ht]
 \centering
 \ResultsTable
+\par\smallskip{\footnotesize $^{\dagger}$Stopped at the time limit.}
 \end{table}
+
+\section{Insights}
 
 
 %----------------------------------------------------------------------------
 % Listed even though not yet cited; remove each key once it is cited in the text.
 \nocite{fageda2025,zheng2026,te2022assessment,te2022evading}
+\clearpage
 \printbibliography[heading=bibintoc,title={Bibliography}]
 
 \end{document}
