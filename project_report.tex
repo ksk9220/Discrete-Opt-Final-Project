@@ -308,11 +308,21 @@ The share $\beta = \SAFShare$ is a scenario value.
 \quad \Longleftrightarrow \quad
 \sum_{f \in F'} y_{\sigma f} + \frac{1}{\rho} \sum_{r \in R'} u_r \;\geq\; \eta .
 \end{equation}
+Here $R'$ is a set of requests with total demand $D = \sum_{r \in R'} D_r > 0$,
+and $F'$ is a set of flights that every served passenger of $R'$ must use. Then
+$\eta = \lceil D / S \rceil$ is the number of aircraft needed to carry all of $D$,
+and $\rho = D - S(\eta - 1)$ is the number of passengers on the last of them.
+In~\eqref{eq:cut-day} and~\eqref{eq:cut-group}, $D$, $\eta$ and $\rho$ are computed in the same way from
+$R_{\sigma k\delta}$ (requests of quarter $\sigma$ from origin $k$ on day $\delta$)
+and $R_{\sigma U}$ (requests of quarter $\sigma$ from an origin in $U$ to a
+destination outside $U$).
+
 \desc
 
 \subsubsection*{Valid inequality: origin and day}
 
 \begin{equation}
+\label{eq:cut-day}
 \sum_{\substack{f \in F:\; o(f) = k,\\ s(f) \in T_\delta}} y_{\sigma f}
 \;+\; \frac{1}{\rho_{\sigma k\delta}} \sum_{r \in R_{\sigma k\delta}} u_r
 \;\geq\; \eta_{\sigma k\delta}
@@ -323,6 +333,7 @@ The share $\beta = \SAFShare$ is a scenario value.
 \subsubsection*{Valid inequality: airport groups}
 
 \begin{equation}
+\label{eq:cut-group}
 \sum_{\substack{f \in F:\; o(f) \in U,\\ e(f) \notin U}} y_{\sigma f}
 \;+\; \frac{1}{\rho_{\sigma U}} \sum_{r \in R_{\sigma U}} u_r
 \;\geq\; \eta_{\sigma U}
