@@ -286,3 +286,8 @@ Not yet done: the policy cases have not been rerun (the Case 1 to 3 results stil
 - Claude wrote `project_case_compare.py`, which builds `compare_trip_summary.png` and `compare_itinerary_mix.png` from the saved results without solving anything.
 - On the student's request, Claude added both figures with captions to the Results section of the report and recompiled the PDF.
 - The student then asked for the three case maps side by side and for the direct/one-stop figure to be removed from the report. Claude added `compare_map.png` (cropped, common line-width scale, without the summary text boxes) on a landscape page and took out the figure; `compare_itinerary_mix.png` is still generated.
+
+### Report edits after the draft review
+- At the student's request, Claude added a "Statement on the Use of AI" section with a description placeholder to `project_report.tex` and moved the page break to before it.
+- **Student's decision:** report only the default model against the MIR cuts; drop column generation from the report.
+- Claude removed the column generation subsection from `project_report.tex` and its column from the comparison table (`project_report_values.py`), and recompiled the PDF. At the student's request, Claude then deleted `project_step3_dw.py`, its log and results, and removed it from `project_bounds_plot.py`.

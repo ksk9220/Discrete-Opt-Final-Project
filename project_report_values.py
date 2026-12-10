@@ -50,18 +50,14 @@ def parse_log(name):
 
 
 def formulations():
-    """The baseline without valid inequalities, with them, and by column generation.
+    """The baseline without and with the valid inequalities.
 
-    The LP gap of each is against the best solution that any of the three found.
+    The LP gap of each is against the best solution that either of the two found.
     """
     runs = []
-    for name in ("step3_mono_no_cuts.log", "step3_mono_mir_cuts.log", "step3_dw.log"):
+    for name in ("step3_mono_no_cuts.log", "step3_mono_mir_cuts.log"):
         (run,) = parse_log(name)
         runs.append(run)
-    # column generation: its own LP value bounds the slot model, the restricted MIP's bound does not
-    dw = read_json("step3_dw_results.json")
-    runs[-1].update({key: dw[key] for key in ("lp", "objective", "bound")},
-                    runtime=dw["runtime_s"])
     best = min(run["objective"] for run in runs)
     for run in runs:
         run["lp_gap"] = (best - run["lp"]) / best
@@ -154,7 +150,7 @@ def main():
     def each_run(fmt, key):
         return [fmt(run[key]) for run in runs]
 
-    comparison = table(["", "No cuts", "MIR cuts", "Column generation"], [
+    comparison = table(["", "No cuts", "MIR cuts"], [
         ("Constraints", each_run(count, "rows")),
         ("Variables", each_run(count, "cols")),
         (r"\quad of which integer", each_run(count, "ints")),

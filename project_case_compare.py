@@ -1,11 +1,11 @@
-"""CDG and AMS (rows) to DXB and IST (columns): the three policy cases side by side.
+"""The three policy cases side by side.
 
 Run command
 python project_case_compare.py   (run the three case scripts first)
 
 Figures: project_results/compare_trip_summary.png (all cases),
 compare_trip_case1.png to compare_trip_case3.png (one case each against demand and
-baseline), compare_itinerary_mix.png and compare_map.png (all airports; needs geopandas).
+baseline); the trip figures show CDG to DXB and IST above JFK to CDG and DXB, compare_itinerary_mix.png and compare_map.png (all airports; needs geopandas).
 Nothing is solved; the plots are built from the saved results.
 """
 
@@ -18,6 +18,9 @@ import project_step3_solve as s3
 
 ps = step2.ps
 ORIGINS, DESTINATIONS = ("CDG", "AMS"), ("DXB", "IST")
+LEGS = [(o, d) for o in ORIGINS for d in DESTINATIONS]
+# trip figures: JFK to CDG against JFK to DXB, to show traffic moving off the EU hub
+TRIP_LEGS = [("CDG", "DXB"), ("CDG", "IST"), ("JFK", "CDG"), ("JFK", "DXB")]
 CASES = ("Case 1\nCORSIA", "Case 2\nETS", "Case 3\nSAF")
 BLUE, ORANGE = "#2a78d6", "#eb6834"
 BAR = dict(width=0.8, edgecolor="white", linewidth=1)
@@ -27,17 +30,15 @@ def read(name):
     return json.loads((ps.OUT / f"{name}_results.json").read_text(encoding="utf-8"))
 
 
-def grid(ylabel):
-    fig, axes = plt.subplots(len(ORIGINS), len(DESTINATIONS), figsize=(12, 10), sharey=True,
-                             layout="constrained")
+def grid(ylabel, legs=LEGS):
+    fig, axes = plt.subplots(2, 2, figsize=(12, 10), sharey=True, layout="constrained")
     cells = {}
-    for i, origin in enumerate(ORIGINS):
-        for j, destination in enumerate(DESTINATIONS):
-            ax = cells[origin, destination] = axes[i, j]
-            ps.style(ax)
-            ax.grid(axis="x", visible=False)
-            ax.set_title(f"{origin} to {destination}", fontweight="bold")
-            ax.tick_params(axis="x", length=0)
+    for ax, (origin, destination) in zip(axes.flat, legs):
+        cells[origin, destination] = ax
+        ps.style(ax)
+        ax.grid(axis="x", visible=False)
+        ax.set_title(f"{origin} to {destination}", fontweight="bold")
+        ax.tick_params(axis="x", length=0)
     fig.supylabel(ylabel)
     return fig, cells
 
@@ -47,7 +48,7 @@ def plot_trips(demand, schedules, filename, top):
 
     schedules is a list of (tick label, saved results); top is the y-axis limit.
     """
-    fig, cells = grid("annual passengers or seats (millions)")
+    fig, cells = grid("annual passengers or seats (millions)", TRIP_LEGS)
     for (origin, destination), ax in cells.items():
         leg = f"{origin}-{destination}"
         wanted = demand[origin, destination] / 1e6
@@ -145,8 +146,8 @@ def main():
     cases = (ets["no_ets"], ets["ets"], saf["mandate"])
     # one y-axis limit for all four trip figures, so they can be compared
     seats = (ps.S * case["annual_flights_by_leg"].get(f"{o}-{d}", 0)
-             for case in cases for o in ORIGINS for d in DESTINATIONS)
-    top = 1.12 * max(*demand.values(), *seats) / 1e6
+             for case in cases for o, d in TRIP_LEGS)
+    top = 1.12 * max(*(demand[leg] for leg in TRIP_LEGS), *seats) / 1e6
     plot_trips(demand, list(zip(CASES, cases)), "compare_trip_summary.png", top)
     for number, (name, case) in enumerate(zip(CASES, cases), start=1):
         plot_trips(demand, [("Baseline", ets["no_ets"]), (name, case)],

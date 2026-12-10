@@ -50,37 +50,23 @@ First, I develop a baseline model which optimizes flight scheduling and passenge
 
 \section{Data}
 
-Passenger volumes come from DGCA tables for the pairs with BOM
-\autocite{dgca_statistics} and from Eurostat route tables for the other pairs
-\autocite{eurostat_nl,eurostat_fr,eurostat_tr}. The U.S.\ DOT reports
-\autocite{bts_international} do not list DXB--JFK among their top 50 airport
-pairs.
-
-Daily demand from the quarterly passengers $A_{kk'\sigma}$, recorded over
-$g^{A}_{kk'\sigma}$ days:
-\begin{equation}
-D_r = \operatorname{round}\!\left(
-      \frac{7 \, A_{k_r k'_r \sigma_r}}{g^{A}_{k_r k'_r \sigma_r}}
-      \cdot \frac{\phi_{\delta_r}}{\sum_{\delta \in \Delta} \phi_\delta} \right)
-\qquad \forall r \in R
-\end{equation}
-\desc
-
-Where only an annual total $A^{\text{yr}}$ exists,
-$(k,k') = (\text{CDG},\text{DXB})$ with $(j,j') = (\text{AMS},\text{DXB})$,
-and the same in the reverse direction:
-\begin{equation}
-A_{kk'\sigma} = A^{\text{yr}}_{kk'}
-   \frac{A_{jj'\sigma}}{\sum_{\sigma' \in \Quarters} A_{jj'\sigma'}}
-\end{equation}
-\desc
-
-Assumed for $(k,k') \in \{(\text{DXB},\text{JFK}),\,(\text{JFK},\text{DXB})\}$:
-\begin{equation}
-\frac{A_{kk'\sigma}}{g^{A}_{kk'\sigma}} = \frac{350{,}000}{365}
-\qquad \forall \sigma \in \Quarters
-\end{equation}
-\desc
+\noindent
+\begin{tabularx}{\textwidth}{@{}>{$}l<{$}lY@{}}
+\toprule
+\text{Symbol} & Value & Description \\
+\midrule
+D_r & passengers per day & \desc \\
+c^{\mathrm{J}},\, c^{\mathrm{S}} & \PriceJet,\ \PriceSAF\ \$/t & Price of fossil jet fuel and SAF \\
+e^{\mathrm{J}},\, e^{\mathrm{S}} & \EIJet,\ \EISAF\ g/MJ & CO$_2$eq emission intensity \\
+\mathrm{LHV} & \LHVFuel\ MJ/kg & Energy content, both fuels \\
+\varepsilon^{\mathrm{J}},\, \varepsilon^{\mathrm{S}} & \EmisJet,\ \EmisSAF & t CO$_2$eq per t of fuel \\
+\pi c^{\mathrm{J}} & \PenaltyUSD\ \$ & Penalty per unserved passenger \\
+\alpha & \CapShare & Case 1: cap as a share of baseline emissions \\
+c^{\mathrm{O}} & \OffsetPrice\ \$/t & Case 1: offset price per t CO$_2$eq \\
+\lambda & \ETSPrice\ \$/t & Case 2: ETS allowance price per t CO$_2$eq \\
+\beta & \SAFShare & Case 3: minimum SAF share of EU departure fuel \\
+\bottomrule
+\end{tabularx}
 
 \section{Formulation}
 
@@ -94,6 +80,7 @@ Assumed for $(k,k') \in \{(\text{DXB},\text{JFK}),\,(\text{JFK},\text{DXB})\}$:
 Symbol & \text{Definition} & Description \\
 \midrule
 $K$ & \{\text{JFK},\,\text{AMS},\,\text{BOM},\,\text{CDG},\,\text{DXB},\,\text{IST}\} & Set of airports\\
+$K^{\mathrm{EU}}$ & \{\text{AMS},\,\text{CDG}\} & Cases 2 and 3: EU airports \\
 $L$ & \{(k,k') \in K \times K : k \neq k'\} & Pairs of origin-destination (OD)\\
 $\Quarters$ & \{\text{Q1},\,\text{Q2},\,\text{Q3},\,\text{Q4}\} & Four calendar quarters \\
 $\Delta$ & \{0,1,\dots,6\} & \desc \\
@@ -140,16 +127,15 @@ I_f &= \{ i \in I : f \in i \} && \forall f \in F
 \toprule
 Symbol & Description & Symbol & Description \\
 \midrule
-$D_r$ & \desc & $\cmin,\ \cmax$ & \desc \\
-$A_{kk'\sigma}$ & \desc & $S$ & \desc \\
-$g^{A}_{kk'\sigma}$ & \desc & $w_o$ & \desc \\
-$g_\sigma = (90,\,91,\,92,\,92)$ & \desc & $w_p$ & \desc \\
-$\omega_\sigma = g_\sigma / 7$ & \desc & $f_b$ & \desc \\
-$\phi_\delta = (1,\,1,\,1,\,1,\,1,\,1.2,\,1.2)$ & \desc & $Q$ & \desc \\
-$d_\ell$ & \desc & $m$ & \desc \\
-$v$ & \desc & $\Phi$ & \desc \\
-$h$ & \desc & $\pi$ & \desc \\
-$\tau_\ell = \left\lceil d_\ell / (v\,h) \right\rceil$ & \desc & & \\
+$A_{kk'\sigma}$ & \desc & $\cmin,\ \cmax$ & \desc \\
+$g^{A}_{kk'\sigma}$ & \desc & $S$ & \desc \\
+$g_\sigma = (90,\,91,\,92,\,92)$ & \desc & $w_o$ & \desc \\
+$\omega_\sigma = g_\sigma / 7$ & \desc & $w_p$ & \desc \\
+$\phi_\delta = (1,\,1,\,1,\,1,\,1,\,1.2,\,1.2)$ & \desc & $f_b$ & \desc \\
+$d_\ell$ & \desc & $Q$ & \desc \\
+$v$ & \desc & $m$ & \desc \\
+$h$ & \desc & $\Phi$ & \desc \\
+$\tau_\ell = \left\lceil d_\ell / (v\,h) \right\rceil$ & \desc & $\pi$ & \desc \\
 \bottomrule
 \end{tabularx}
 
@@ -212,11 +198,13 @@ X_{\sigma f} \leq S \, y_{\sigma f} \qquad \forall f \in F
 
 \subsubsection*{Aircraft balance}
 \begin{equation}
-n_{\sigma k,(t+1) \bmod H} = n_{\sigma kt}
+n_{\sigma k t^{+}} = n_{\sigma kt}
   \;-\; \sum_{\substack{f \in F:\; o(f) = k,\\ s(f) = t}} y_{\sigma f}
-  \;+\; \sum_{\substack{f \in F:\; e(f) = k,\\ a(f) = (t+1) \bmod H}} y_{\sigma f}
+  \;+\; \sum_{\substack{f \in F:\; e(f) = k,\\ a(f) = t^{+}}} y_{\sigma f}
 \qquad \forall k \in K,\; t \in T
 \end{equation}
+where $t^{+}$ is the slot after $t$: $t^{+} = t+1$ if $t < H-1$, and
+$t^{+} = 0$ if $t = H-1$.
 \desc
 
 \subsubsection*{Aircraft availability}
@@ -246,25 +234,6 @@ fossil jet fuel and SAF bought:
 The second constraint replaces the baseline fuel tank capacity. Fuel prices are the same at every airport, so only SAF totals are
 meaningful, not their split across flights. The emission per tonne of fuel is
 $\varepsilon = \mathrm{LHV} \cdot e / 1000$.
-
-\medskip
-\noindent
-\begin{tabularx}{\textwidth}{@{}>{$}l<{$}lY@{}}
-\toprule
-\text{Symbol} & Value & Description \\
-\midrule
-c^{\mathrm{J}},\, c^{\mathrm{S}} & \PriceJet,\ \PriceSAF\ \$/t & Price of fossil jet fuel and SAF \\
-e^{\mathrm{J}},\, e^{\mathrm{S}} & \EIJet,\ \EISAF\ g/MJ & CO$_2$eq emission intensity \\
-\mathrm{LHV} & \LHVFuel\ MJ/kg & Energy content, both fuels \\
-\varepsilon^{\mathrm{J}},\, \varepsilon^{\mathrm{S}} & \EmisJet,\ \EmisSAF & t CO$_2$eq per t of fuel \\
-\pi c^{\mathrm{J}} & \PenaltyUSD\ \$ & Penalty per unserved passenger \\
-\alpha & \CapShare & Case 1: cap as a share of baseline emissions \\
-c^{\mathrm{O}} & \OffsetPrice\ \$/t & Case 1: offset price per t CO$_2$eq \\
-\lambda & \ETSPrice\ \$/t & Case 2: ETS allowance price per t CO$_2$eq \\
-K^{\mathrm{EU}} & $\{\mathrm{AMS}, \mathrm{CDG}\}$ & Cases 2 and 3: EU airports \\
-\beta & \SAFShare & Case 3: minimum SAF share of EU departure fuel \\
-\bottomrule
-\end{tabularx}
 
 \subsection{Case 1: CORSIA offsetting requirement}
 
@@ -361,42 +330,12 @@ The share $\beta = \SAFShare$ is a scenario value.
 \end{equation}
 \desc
 
-\subsection{Dantzig--Wolfe reformulation and column generation}
-
-A column $q \in Q_b$ is a number of departures
-$Y_q \in \mathbb{Z}_{\geq 0}$ and unserved passengers $0 \leq u_{rq} \leq D_r$
-with $S \, Y_q + \sum_{r \in R_b} u_{rq} \geq D_b$. The master problem is the
-model without valid inequalities, with $\lambda_q \geq 0$ and, for every block,
-\begin{align}
-\sum_{f \in F_b} y_{\sigma f} &\geq \sum_{q \in Q_b} Y_q \lambda_q
-   && (\pi_b \geq 0) \\
-u_r &= \sum_{q \in Q_b} u_{rq} \lambda_q && \forall r \in R_b \quad (\alpha_r) \\
-\sum_{q \in Q_b} \lambda_q &= 1 && (\beta_b)
-\end{align}
-The pricing problem of block $b$ finds a column of negative reduced cost,
-\begin{equation}
-\min \quad \pi_b Y + \sum_{r \in R_b} \alpha_r u_r - \beta_b
-\quad \text{s.t.} \quad S \, Y + \sum_{r \in R_b} u_r \geq D_b,\;
-Y \in \mathbb{Z}_{\geq 0},\; 0 \leq u_r \leq D_r,
-\end{equation}
-solved by trying every $Y \leq \lceil D_b / S \rceil$ and filling the remaining
-passengers into $u_r$ in order of $\alpha_r$. Columns are generated for the LP
-relaxation; the MIP with integer $y$ is then solved over those columns only. The
-lower bound reported is the LP value, because the bound of the restricted MIP
-does not hold for the full model.
-
-\desc
-
 \subsection{Comparison}
 
 \begin{table}[H]
 \centering
 \ComparisonTable
-\caption{Baseline by three methods. Objective values are
-annual tonnes of fuel plus the unserved passenger penalty. The LP gap is
-$(Z^{\mathrm{best}} - Z_{\mathrm{LP}}) / Z^{\mathrm{best}}$, with
-$Z^{\mathrm{best}}$ the best solution of the three runs. $^{\dagger}$Stopped at
-the time limit.}
+\caption{The table shows that MIR cuts added to the default model lead to a better gap closure}
 \end{table}
 
 \desc
@@ -406,22 +345,11 @@ the time limit.}
 
 \begin{figure}[H]
 \centering
-\begin{minipage}[b]{0.5\textwidth}
-\centering
-\includegraphics[width=\linewidth]{project_results/compare_trip_summary}
-
-(a)
-\end{minipage}\hfill
-\begin{minipage}[b]{0.5\textwidth}
-\centering
-\includegraphics[width=\linewidth]{project_results/case3_aircraft_timeline}
-
-(b)
-\end{minipage}
-\caption{(a) Annual origin-destination demand, passengers on board and vacant
-seats on the flights from CDG and AMS (rows) to DXB and IST (columns).
-Passengers on board include those connecting. Case 1 flies the baseline
-schedule. (b) Sample one week optimized trip timeline for an aircraft.}
+\includegraphics[width=0.65\textwidth]{project_results/compare_trip_summary}
+\caption{Annual origin-destination demand, passengers on board and vacant
+seats on the flights from CDG to DXB and IST (top row) and from JFK to CDG
+and DXB (bottom row). Passengers on board include those connecting. Case 1
+flies the baseline schedule.}
 \end{figure}
 
 \begin{figure}[H]
@@ -443,9 +371,14 @@ baseline schedule.}
 
 
 %----------------------------------------------------------------------------
+\clearpage
+\section{Statement on the Use of AI}
+
+\desc
+
+%----------------------------------------------------------------------------
 % Listed even though not yet cited; remove each key once it is cited in the text.
 \nocite{fageda2025,zheng2026,te2022assessment,te2022evading}
-\clearpage
 \printbibliography[heading=bibintoc,title={Bibliography}]
 
 \end{document}
