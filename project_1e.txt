@@ -1,0 +1,64 @@
+## Step 1 formulation (corrected by Claude from project_1d.txt)
+
+## Sets:
+K : airports {JFK, AMS, BOM}
+L : flight legs (k,k'), k != k'
+T : 2-hour time slots {0, ..., 35} (3 days)
+F : flights f = (leg l, departure slot t) that land within the horizon, t + tau_l <= 36
+I : itineraries: direct (one flight) or one-stop (two flights), with
+    t2 in [t1 + tau_l1 + c_min, t1 + tau_l1 + c_max] and no return to the origin
+R : demand requests r = (origin, destination, requested slot t)
+I_r : itineraries in I with the origin and destination of r, departing in slots [t, t + W]
+I_f : itineraries in I that use flight f
+
+## Parameters:
+D_r    : passenger trips demanded for request r (deterministic, known a priori)
+d_l    : great circle distance of leg l (miles)
+tau_l  : duration of leg l in slots = ceil(d_l / speed / 2)
+speed  : 600 miles per hour
+c_min  : minimum connection time = 1 slot (2 hours)
+c_max  : maximum connection time = 3 slots (6 hours)
+W      : maximum departure delay after the requested slot (slots)
+S      : seats per aircraft
+w_o    : empty weight of an aircraft (tonnes)
+w_p    : weight per passenger = 0.1 tonnes
+f_b    : tonnes of fuel per tonne of gross weight per mile
+Q      : fuel tank capacity (tonnes)
+m      : safety fuel margin = 0.10
+N_k    : aircraft at airport k at the start = 2
+pi     : penalty per unserved passenger (tonnes of fuel equivalent)
+
+## Decision Variables:
+y_f     : number of aircraft flying flight f                  (integer >= 0)
+x_r,i   : passengers of request r on itinerary i, i in I_r    (integer >= 0)
+u_r     : unserved passengers of request r                    (>= 0)
+n_k,t   : aircraft parked at k at the start of slot t, t = 0..36   (>= 0)
+
+Passengers on flight f:
+    X_f = sum_r sum_{i in I_r and I_f} x_r,i
+
+## Objective: minimize fuel burn plus unserved demand penalty
+Min  sum_{f in F} f_b * d_l(f) * (w_o * y_f + w_p * X_f)  +  pi * sum_r u_r
+
+## Constraints:
+
+# 1. Demand
+sum_{i in I_r} x_r,i + u_r = D_r                                     for all r
+
+# 2. Seat capacity
+X_f <= S * y_f                                                       for all f
+
+# 3. Fuel tank (average load per aircraft on the flight)
+(1 + m) * f_b * d_l(f) * (w_o * y_f + w_p * X_f) <= Q * y_f          for all f
+
+# 4. Aircraft balance (flights leaving in slot t+1-tau land at the start of slot t+1)
+n_k,t+1 = n_k,t - sum_k' y_(k,k'),t + sum_k' y_(k',k),t+1-tau_(k',k)    for all k, t in T
+
+# 5. Only parked aircraft can depart
+sum_k' y_(k,k'),t <= n_k,t                                           for all k, t in T
+
+# 6. Initial and terminal distribution
+n_k,0 = N_k ,  n_k,36 = N_k                                          for all k
+
+## Deferred to later steps:
+Fuel inventory, refueling and tankering; weight of fuel on board.
