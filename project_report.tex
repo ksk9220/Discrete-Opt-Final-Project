@@ -4,6 +4,16 @@
 \usepackage{booktabs,tabularx,array}
 \usepackage{graphicx}
 \usepackage{float}
+\usepackage{etoolbox}
+% compact spacing to fit the page limit (font, margins and line spacing unchanged)
+\usepackage[compact]{titlesec}
+\usepackage[font=small,skip=3pt]{caption}
+\setlength{\intextsep}{4pt}
+\AtBeginDocument{%
+  \setlength{\abovedisplayskip}{3pt}\setlength{\belowdisplayskip}{3pt}%
+  \setlength{\abovedisplayshortskip}{1pt}\setlength{\belowdisplayshortskip}{3pt}}
+\AtBeginEnvironment{tabularx}{\small}
+\AtBeginEnvironment{table}{\small}
 % bibtex backend: TeXworks' pdfLaTeX+MakeIndex+BibTeX does not run biber.
 \usepackage[authordate,backend=bibtex]{biblatex-chicago}
 \addbibresource{references.bib}
@@ -44,7 +54,7 @@ Sr & Policy  & Description & Coverage & Status \\
 Aviation is a cost-sensitive industry and any added compliance cost from the above policies affects the profitability of operations. This may prompt airlines and passengers alike to reconsider travel, use alternative travel routes to avoid compliance cost in one region (such as diverting layovers from EU hubs to nearby non-EU hubs) i.e. so called "carbon leakage". 
 
 \section{Related Work}
-Flight scheduling and passenger assignment is a well-studied problem on its own. However, few studies have addressed the challenges of aviation under carbon emission constraints, including studying the effect of climate policies on travel demand, cost of air travel and airline profitability. Specifically, I found very few studies that embed policy constraints within an optimization framework and jointly determine the flight scheduling and passenger assignment under these policies. Estimating the exact effect of such policies on aviation sector is a complicated exercise because it involves multi-agent interactions and inter-dependent decisions. However, in this project, I restrict my scope to a simplified problem as follows. 
+Flight scheduling and passenger assignment is a well-studied problem on its own \autocite{barnhart2002,yan2002}. However, few studies have addressed the challenges of aviation under carbon emission constraints, including studying the effect of climate policies on travel demand, cost of air travel and airline profitability \autocite{zheng2026,te2022assessment,te2022evading}. Specifically, I found very few studies that embed policy constraints within an optimization framework and jointly determine the flight scheduling and passenger assignment under these policies. Estimating the exact effect of such policies on aviation sector is a complicated exercise because it involves multi-agent interactions and inter-dependent decisions. However, in this project, I restrict my scope to a simplified problem as follows. 
 
 First, I develop a baseline model which optimizes flight scheduling and passenger assignment while serving trip demand between representative airports in North America, EU and Asia. Second, I embed policy constraints reflecting Carbon Offsetting (Case 1), Participation in ETS (Case 2) and SAF mandates (Case 3) into the baseline problem formulation. I then resolve the model and compare the flight scheduling, fuel use and emission reduction and the cost of compliance for each of these policies. Even though I have approached this problem from a top-down approach rather than the bottom-up approach common with other studies, I find that my key takeaways are in good agreement with existing consensus on the effectiveness of these climate policies.
 
@@ -55,9 +65,9 @@ First, I develop a baseline model which optimizes flight scheduling and passenge
 \toprule
 \text{Symbol} & Value & Description \\
 \midrule
-D_r & passengers per day & \desc \\
-c^{\mathrm{J}},\, c^{\mathrm{S}} & \PriceJet,\ \PriceSAF\ \$/t & Price of fossil jet fuel and SAF \\
-e^{\mathrm{J}},\, e^{\mathrm{S}} & \EIJet,\ \EISAF\ g/MJ & CO$_2$eq emission intensity \\
+D_r & passengers per day & Quarterly trips between the airports, normalized to a daily pattern. Pairs with BOM use 2025 DGCA data \autocite{dgca_statistics}; other pairs use 2024 Eurostat data \autocite{eurostat_nl,eurostat_fr,eurostat_tr}. DXB--JFK demand is assumed, as the U.S.\ DOT reports do not list it among their top 50 airport pairs \autocite{bts_international}\\
+c^{\mathrm{J}},\, c^{\mathrm{S}} & \PriceJet,\ \PriceSAF\ \$/t & Price of fossil jet fuel and SAF. Assumed values; reference price method \autocite{easa_prices} \\
+e^{\mathrm{J}},\, e^{\mathrm{S}} & \EIJet,\ \EISAF\ g/MJ & CO$_2$eq emission intensity. Assumed values; default values for eligible fuels \autocite{icao_lca} \\
 \mathrm{LHV} & \LHVFuel\ MJ/kg & Energy content, both fuels \\
 \varepsilon^{\mathrm{J}},\, \varepsilon^{\mathrm{S}} & \EmisJet,\ \EmisSAF & t CO$_2$eq per t of fuel \\
 \pi c^{\mathrm{J}} & \PenaltyUSD\ \$ & Penalty per unserved passenger \\
@@ -70,8 +80,6 @@ c^{\mathrm{O}} & \OffsetPrice\ \$/t & Case 1: offset price per t CO$_2$eq \\
 
 \section{Formulation}
 
-\desc
-
 \subsection{Sets}
 
 \noindent
@@ -83,13 +91,11 @@ $K$ & \{\text{JFK},\,\text{AMS},\,\text{BOM},\,\text{CDG},\,\text{DXB},\,\text{I
 $K^{\mathrm{EU}}$ & \{\text{AMS},\,\text{CDG}\} & Cases 2 and 3: EU airports \\
 $L$ & \{(k,k') \in K \times K : k \neq k'\} & Pairs of origin-destination (OD)\\
 $\Quarters$ & \{\text{Q1},\,\text{Q2},\,\text{Q3},\,\text{Q4}\} & Four calendar quarters \\
-$\Delta$ & \{0,1,\dots,6\} & \desc \\
-$T$ & \{0,1,\dots,H-1\},\quad H = 7\kappa = 84 & \desc \\
-$T_\delta$ & \{\kappa\delta,\dots,\kappa(\delta+1)-1\},\quad \kappa = 12 & \desc \\
-$F$ & \{(k,k',t) : (k,k') \in L,\; t \in T\} & \desc \\
+$T$ & \{0,1,\dots,H-1\},\quad H = 7\kappa = 84 & 2-hour time slots for flights in a day \\
+$T_\delta$ & \{\kappa\delta,\dots,\kappa(\delta+1)-1\},\quad \kappa = 12 &  Time indexing of flight slots \\
+$F$ & \{(k,k',t) : (k,k') \in L,\; t \in T\} & A flight served between airports $k$ and $k'$ at time $t$\\
 $R$ & \{r = (k_r,k'_r,\sigma_r,\delta_r) : (k_r,k'_r) \in L,\;
-      \sigma_r \in \Quarters,\; \delta_r \in \Delta\} & \desc \\
-$R_\sigma$ & \{r \in R : \sigma_r = \sigma\} & \desc \\
+      \sigma_r \in \Quarters,\; \delta_r \in \Delta\} & A flight request between airports $k$ and $k'$ for day $d_r$ and quarter $\sigma_r$\\
 \bottomrule
 \end{tabularx}
 
@@ -97,7 +103,9 @@ $R_\sigma$ & \{r \in R : \sigma_r = \sigma\} & \desc \\
 For a flight $f = (k,k',t) \in F$, let $o(f) = k$, $e(f) = k'$, $s(f) = t$,
 $\ell(f) = (k,k')$ and arrival slot $a(f) = (s(f) + \tau_{\ell(f)}) \bmod H$.
 
-\subsubsection*{Itineraries}
+\subsubsection*{Flight Itineraries}
+
+The flight itineraries describe the trajectory of each aircraft between any two airports over the time horizon. The trajectory is designed considering the minimum and maximum connection times along with the time required to complete each flight leg such that each chosen trajectory represents a set of feasible flights. The itinerary generation is similar to what we saw in Homework 2 for scheduling nurse times.
 
 \begin{align}
 I^{1} &= \{(f) : f \in F\} \\
@@ -109,7 +117,6 @@ I^{2} &= \bigl\{(f_1,f_2) \in F \times F :\;
           \leq \cmax \bigr\} \\
 I     &= I^{1} \cup I^{2}
 \end{align}
-\desc
 
 \begin{align}
 I_r &= \bigl\{ i \in I :\; o(i_{\text{first}}) = k_r,\;
@@ -118,7 +125,8 @@ I_r &= \bigl\{ i \in I :\; o(i_{\text{first}}) = k_r,\;
        && \forall r \in R \\
 I_f &= \{ i \in I : f \in i \} && \forall f \in F
 \end{align}
-\desc
+
+The above two sets represent the itineraries that can serve a given demand request. They start at its origin, end at its destination and the first flight departs on day the request is made. The second set is the set of itineraries that use flight f, either as the direct flight or as one leg of a connection.
 
 \subsection{Parameters}
 
@@ -127,15 +135,11 @@ I_f &= \{ i \in I : f \in i \} && \forall f \in F
 \toprule
 Symbol & Description & Symbol & Description \\
 \midrule
-$A_{kk'\sigma}$ & \desc & $\cmin,\ \cmax$ & \desc \\
-$g^{A}_{kk'\sigma}$ & \desc & $S$ & \desc \\
-$g_\sigma = (90,\,91,\,92,\,92)$ & \desc & $w_o$ & \desc \\
-$\omega_\sigma = g_\sigma / 7$ & \desc & $w_p$ & \desc \\
-$\phi_\delta = (1,\,1,\,1,\,1,\,1,\,1.2,\,1.2)$ & \desc & $f_b$ & \desc \\
-$d_\ell$ & \desc & $Q$ & \desc \\
-$v$ & \desc & $m$ & \desc \\
-$h$ & \desc & $\Phi$ & \desc \\
-$\tau_\ell = \left\lceil d_\ell / (v\,h) \right\rceil$ & \desc & $\pi$ & \desc \\
+$A_{kk'\sigma}$ & Passengers carried from $k$ to $k'$ in quarter $\sigma$ in the source data & $\cmin,\ \cmax$ & Minimum and maximum connection time: (2 and 6 hours) \\
+$d_\ell$ & Great-circle distance of leg $\ell$, miles & $Q$ & Fuel tank capacity, 101\,t (assumption) \\
+$v$ & Cruise speed, 600\,mph (assumption)& $m$ & Reserve fuel margin, 10\% (assumption) \\
+$h$ & Length of a time slot, 2 hours & \\
+$\tau_\ell = \left\lceil d_\ell / (v\,h) \right\rceil$ & Flight time of leg $\ell$ in slots, rounded up & $\pi$ & Penalty per unserved passenger, 500\,t of fuel (assumption) \\
 \bottomrule
 \end{tabularx}
 
@@ -152,51 +156,46 @@ The constraints hold for every quarter $\sigma \in \Quarters$.
 \toprule
 \text{Symbol} & Description & \text{Symbol} & Description \\
 \midrule
-y_{\sigma f} & $\mathbb{Z}_{\geq 0}$, $f \in F$. \desc &
-u_r & $\mathbb{R}_{\geq 0}$, $r \in R_\sigma$. \desc \\
-x_{r,i} & $\mathbb{R}_{\geq 0}$, $r \in R_\sigma$, $i \in I_r$. \desc &
-n_{\sigma kt} & $\mathbb{R}_{\geq 0}$, $k \in K$, $t \in T$. \desc \\
+y_{\sigma f} & Whether a flight itinerary is scheduled on quarter &
+u_r & Unserved passenger demand \\
+x_{r,i} & passenger assigned to each itinerary&
+n_{\sigma kt} & flights available to take off at airport at given timeslot and quarter\\
 \bottomrule
 \end{tabularx}
 
 \medskip
-Passengers on board and fuel burned on flight $f$:
-\begin{align}
-X_{\sigma f} &= \sum_{r \in R_\sigma} \; \sum_{i \in I_r \cap I_f} x_{r,i}
-&& \forall f \in F \\
-B_{\sigma f} &= f_b \, d_{\ell(f)}
-   \left( w_o \, y_{\sigma f} + w_p \, X_{\sigma f} \right)
-&& \forall f \in F
-\end{align}
-\desc
 
-\subsubsection*{Objective function}
+\subsubsection*{Objective function} Minimize the fuel consumed across all the flights over all the quarters
 
 \begin{equation}
 Z = \min \quad \sum_{\sigma \in \Quarters} \omega_\sigma
    \Bigl( \sum_{f \in F} B_{\sigma f} \;+\; \pi \sum_{r \in R_\sigma} u_r \Bigr)
 \end{equation}
-\desc
 
-\subsubsection*{Demand}
+\subsubsection*{Passenger Demand} Each demand request is fulfilled by assignment to an itinerary or left unserved
+
 \begin{equation}
 \sum_{i \in I_r} x_{r,i} + u_r = D_r \qquad \forall r \in R_\sigma
 \end{equation}
-\desc
 
-\subsubsection*{Seat capacity}
-\begin{equation}
-X_{\sigma f} \leq S \, y_{\sigma f} \qquad \forall f \in F
-\end{equation}
-\desc
+\subsubsection*{Seat capacity} Passengers on board are always up to the seating capacity
+\begin{align}
+X_{\sigma f} &= \sum_{r \in R_\sigma} \; \sum_{i \in I_r \cap I_f} x_{r,i}
+&& \forall f \in F \\
+X_{\sigma f} &\leq S \, y_{\sigma f}
+&& \forall f \in F
+\end{align}
 
-\subsubsection*{Fuel tank capacity}
-\begin{equation}
-(1 + m) \, B_{\sigma f} \leq Q \, y_{\sigma f} \qquad \forall f \in F
-\end{equation}
-\desc
+\subsubsection*{Refueling} Refuel tank with at least the amount of fuel required for next leg including a reserve fuel margin
+\begin{align}
+(1 + m) \, B_{\sigma f} &\leq Q \, y_{\sigma f}
+&& \forall f \in F \\
+B_{\sigma f} &= f_b \, d_{\ell(f)}
+   \left( w_o \, y_{\sigma f} + w_p \, X_{\sigma f} \right)
+&& \forall f \in F
+\end{align}
 
-\subsubsection*{Aircraft balance}
+\subsubsection*{Aircraft balance} Flights available at each airport for each slot must consider the arrivals and departures in that time slot
 \begin{equation}
 n_{\sigma k t^{+}} = n_{\sigma kt}
   \;-\; \sum_{\substack{f \in F:\; o(f) = k,\\ s(f) = t}} y_{\sigma f}
@@ -205,21 +204,18 @@ n_{\sigma k t^{+}} = n_{\sigma kt}
 \end{equation}
 where $t^{+}$ is the slot after $t$: $t^{+} = t+1$ if $t < H-1$, and
 $t^{+} = 0$ if $t = H-1$.
-\desc
 
-\subsubsection*{Aircraft availability}
+\subsubsection*{Aircraft availability} Only schedule flights up to the available aircrafts in  each slot
 \begin{equation}
 \sum_{\substack{f \in F:\; o(f) = k,\\ s(f) = t}} y_{\sigma f} \leq n_{\sigma kt}
 \qquad \forall k \in K,\; t \in T
 \end{equation}
-\desc
 
 %----------------------------------------------------------------------------
 \section{Policy Cases}
 
-Each case keeps the sets, demand, capacity, balance, availability, fleet and
-valid inequalities of the baseline. It adds fuel purchases, replaces the
-objective (in dollars instead of tonnes of fuel) and adds its policy.
+I keep the original formulation of the baseline. I replace the
+objective with cost of fuel purchase instead of tonnes of fuel and adds its policy-specific constraint.
 
 \subsection{Common changes: fuel purchases}
 
@@ -260,13 +256,6 @@ subject to the added cap
         + \varepsilon^{\mathrm{S}} \qS_{\sigma f} \right)
 \;-\; O \;\leq\; \alpha \, E^{\mathrm{tot}}
 \end{equation}
-The cap couples the quarters.
-
-Every tonne of fuel emits the same, and an offset costs less than the SAF that
-would avoid the same tonne of CO$_2$eq (\SAFAbatement\ \$/t). A binding cap
-therefore buys no SAF and adds $c^{\mathrm{O}} \varepsilon^{\mathrm{J}}$ to the
-price of every tonne of fuel. The optimal schedule is the baseline one, so this
-case is evaluated on the baseline solution instead of being solved again.
 
 \subsection{Case 2: EU ETS extended to all EU departures}
 
@@ -317,8 +306,6 @@ $R_{\sigma k\delta}$ (requests of quarter $\sigma$ from origin $k$ on day $\delt
 and $R_{\sigma U}$ (requests of quarter $\sigma$ from an origin in $U$ to a
 destination outside $U$).
 
-\desc
-
 \subsubsection*{Valid inequality: origin and day}
 
 \begin{equation}
@@ -328,7 +315,8 @@ destination outside $U$).
 \;\geq\; \eta_{\sigma k\delta}
 \qquad \forall \sigma \in \Quarters,\; k \in K,\; \delta \in \Delta : D_{\sigma k\delta} > 0
 \end{equation}
-\desc
+
+This constraints enforces that number of flights scheduled for each origin and day pair must be at least equal to the demand for that pair.
 
 \subsubsection*{Valid inequality: airport groups}
 
@@ -339,7 +327,8 @@ destination outside $U$).
 \;\geq\; \eta_{\sigma U}
 \qquad \forall \sigma \in \Quarters,\; \emptyset \neq U \subsetneq K : D_{\sigma U} > 0
 \end{equation}
-\desc
+
+This constraint enforces that the number of flights scheduled between each pair of airports must be at least equal to the demand for that pair.
 
 \subsection{Comparison}
 
@@ -349,47 +338,53 @@ destination outside $U$).
 \caption{The table shows that MIR cuts added to the default model lead to a better gap closure}
 \end{table}
 
-\desc
+The MIR cuts added to the original formulation help to close the MIP gap below 1 \%. I keep the original formulation with MIR cuts exploiting the problem structure and then solve each policy case.
 
 %----------------------------------------------------------------------------
 \section{Computational Results}
+All models were solved with Gurobi 13.0.3 on Windows 11, using an AMD Ryzen~7 7735U processor (8 physical cores, 16 threads).
+The relative MIP gap tolerance was \GapTol{} for every run.
+The time limit was \CompareTimeLimit\,s for the solution method comparison and \TimeLimit\,s for the baseline and policy cases.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\ResultsTable
+\par\smallskip{\footnotesize $^{\dagger}$Stopped at the time limit.}
+\end{table}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.65\textwidth]{project_results/compare_trip_summary}
+\includegraphics[width=0.55\textwidth]{project_results/compare_trip_summary}
 \caption{Annual origin-destination demand, passengers on board and vacant
 seats on the flights from CDG to DXB and IST (top row) and from JFK to CDG
-and DXB (bottom row). Passengers on board include those connecting. Case 1
-flies the baseline schedule.}
+and DXB (bottom row). Passengers on board include those connecting.The policy cases 2 \& 3 show the extent of carbon leakage flight re-routing around non-EU hubs. }
 \end{figure}
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{project_results/compare_map}
 \caption{Flights flown in a year in the three cases. Line width shows the
-passengers on board in each direction, on a common scale. Case 1 flies the
-baseline schedule.}
+passengers on board in each direction, on a common scale. }
 \end{figure}
 
-
-\begin{table}[ht]
-\centering
-\ResultsTable
-\par\smallskip{\footnotesize $^{\dagger}$Stopped at the time limit.}
-\end{table}
-
 \section{Insights}
+
+CORSIA and ETS carbon pricing are best if used as a transitional climate policy. They do not encourage aviation sector emission reduction at the current level of policy stringency. SAF mandates are a reliable pathway for decreasing aviation sector emissions but their compliance cost prohibits global adoption. I observed that carbon leakage happens through two channels: EU outbound airlines use non-EU hubs as an intermediate leg to avoid compliance cost from ETS and SAF mandates and secondly, non-EU airlines might gain competitive advantage for flying passengers through gulf hubs. These results are in good agreement with the consensus around effective climate policies for aviation.\\
+Nevertheless, this is an academic exercise which has several limitations which matter for real-world policy making. Firstly, coarse representation of travel demand does not account for peak travel during summer, holidays.
+Second, the jet fuel availability and aircraft fleet are heterogenous in the real world. Lastly, price elasticity of airline travel demand is not considered and will become important when compliance costs are high.
 
 
 %----------------------------------------------------------------------------
 \clearpage
 \section{Statement on the Use of AI}
+Claude Sonnet 5.5 was used in this project for the following purposes: brainstorming of approaches to model the problem, converting raw formulations and pseudo code into python scripts for computational results, visualizations of model results and rephrasing of project report content. Some formulations suggested by Sonnet 5.5 were outside the scope of the syllabus and were hence dropped. All understanding and interpretation of the model and its results are my own work. A detailed transparency log of model prompts during this project is available in the Git repository as a markdown file.
 
-\desc
+The code for replicating the model results and the transparency log can be found in the Git repository for this project, which is accessible using this URL: \url{https://github.com/ksk9220/leaky-aviation}
 
 %----------------------------------------------------------------------------
 % Listed even though not yet cited; remove each key once it is cited in the text.
-\nocite{fageda2025,zheng2026,te2022assessment,te2022evading}
+\nocite{fageda2025}
 \printbibliography[heading=bibintoc,title={Bibliography}]
 
 \end{document}
